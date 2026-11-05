@@ -1,9 +1,12 @@
 # Patent Research Agent — Project Handoff
 
-**Last updated:** November 4, 2026 (America/New_York)
-**Current phase:** The remote embedding access layer is implemented and
-verified. Patent retrieval, privacy filtering, local report generation, and the
-end-to-end agent are not yet implemented.
+**Last updated:** November 5, 2026 (America/New_York)
+**Current phase:** The remote embedding access layer, a 30-patent public
+retrieval seed set, graded relevance review, exact cosine retrieval, BM25
+baseline, fixed-constant RRF, and representation experiments are implemented
+and verified.
+Privacy filtering, local report generation, and the end-to-end agent are not
+yet implemented.
 
 ## 1. Project Goal
 
@@ -136,26 +139,72 @@ The repository also has standard-library unit tests for request construction,
 response parsing, dimension validation, and rejection of non-loopback hosts.
 The current unit-test suite passes.
 
+### Public retrieval seed set
+
+`data/public_patents/` contains 30 public United States patent titles and
+abstracts selected from the public `ExponentialScience/DLT-Patents` dataset.
+It also contains 10 manually written, non-confidential queries with three
+relevance labels per query. Source row indexes and public patent URLs are
+retained for provenance. No claims or full descriptions are stored.
+
+The labels express title-and-abstract retrieval relevance only. They are not
+legal prior-art, validity, infringement, or claim-scope determinations.
+
+### Exact retrieval and evaluation
+
+`src/patent_agent/retrieval.py` implements exact cosine similarity with NumPy.
+`scripts/evaluate_retrieval.py` batches document and query embeddings, returns
+Top-1 and Top-5 results, measures embedding wall time, and reports Recall@5,
+nDCG@5, and MRR.
+
+### Graded comparison and representation experiment
+
+The completed evaluation pool contains 108 title-and-abstract judgments: 37
+highly relevant, 31 partially relevant, and 40 not relevant. It includes the
+union of original labels and Top-5 results from BM25 and embedding variants.
+
+Using highly and partially relevant documents as relevant for Recall and MRR,
+and grades 2, 1, and 0 for nDCG, the full five-system comparison is:
+
+```text
+System                  R@5     R@10   nDCG@5  nDCG@10   MRR
+BM25                  0.5205   0.7824   0.7622   0.7977  0.9000
+Embedding plain       0.6238   0.7929   0.8766   0.8852  1.0000
+Embedding instructed  0.6984   0.9014   0.9734   0.9513  1.0000
+RRF plain             0.6256   0.8058   0.8798   0.8854  0.9500
+RRF instructed        0.6298   0.8843   0.8834   0.9089  0.9500
+```
+
+Recall@5 measures coverage, nDCG@5 measures graded relevance and ranking
+quality, and MRR measures the position of the first relevant result. They are
+not substitutes. Capacity-Normalized Recall@5 is not a primary metric.
+Top-5 emphasizes front-page quality, while Top-10 measures wider coverage.
+The 30-patent, 10-query result is not representative of a real patent library.
+All labels are title-and-abstract retrieval judgments, not legal prior-art
+determinations.
+
+Instructed title-plus-abstract embedding is the recommended default. It
+improves both Recall and nDCG while preserving MRR. Fixed RRF demonstrates
+lexical/semantic complementarity but is not recommended as the default: it
+reduces instructed nDCG and MRR and promotes a q09 false positive to rank one.
+
+The full methodology, per-query comparison, and cautions are in
+`docs/retrieval_baseline.md`.
+
 ## 5. Current Operational Status
 
-As of November 4, 2026, no process was listening on the Mac at port `8002`.
-The SSH tunnel was therefore not active during the latest repository audit.
-The current state of the remote vLLM process was not checked.
-
-This does not invalidate the earlier successful live test. It means the service
-and tunnel must be restored before the next live experiment.
+As of the latest November 5, 2026 evaluation, the SSH tunnel and remote vLLM
+service were reachable and successfully processed 30 documents and 10 queries.
+This is a point-in-time observation, not a guarantee that the shared service
+will remain available.
 
 ## 6. Not Yet Implemented
 
-- Public patent or paper ingestion
-- A stable document schema with provenance
 - Chunking of abstracts, descriptions, or claims
 - Persistent embedding storage
-- Exact cosine-similarity retrieval
 - FAISS or another approximate vector index
-- BM25 baseline retrieval
-- Labeled retrieval benchmark
-- Recall@K, MRR, or ranking-quality evaluation
+- Weighted or learned hybrid retrieval beyond fixed RRF
+- Exhaustive corpus-wide relevance judgments beyond the pooled results
 - Privacy filtering and external disclosure review
 - ChatGPT or Claude research integration
 - Local generative model deployment
@@ -163,23 +212,20 @@ and tunnel must be restored before the next live experiment.
 - Citation validation
 - End-to-end patent report generation
 
-The current system can generate embeddings. It cannot yet perform patent
-research or write reports.
+The current system can generate embeddings and rank a fixed local public
+corpus. It cannot yet perform open-ended patent research or write reports.
 
 ## 7. Recommended Next Milestone
 
-Build a small public-data retrieval benchmark before committing to FAISS or a
-full RAG architecture.
+Expand retrieval coverage before committing to FAISS or a full RAG
+architecture.
 
 Suggested scope:
 
-1. Collect 30-50 public patent titles and abstracts with publication IDs and
-   stable source URLs.
-2. Create 10-15 non-confidential labeled queries.
-3. Generate document and query embeddings using the existing client.
-4. Rank documents using exact cosine similarity.
-5. Measure Recall@1, Recall@5, MRR, request latency, and qualitative failures.
-6. Add a BM25 baseline and compare retrieval quality.
+1. Keep instructed queries and title-plus-abstract documents as the default.
+2. Expand the benchmark beyond the distributed-ledger domain.
+3. Add more queries and confidence intervals before tuning hybrid weights.
+4. Revisit fusion only after the larger evaluation is stable.
 
 Use exact search first. At this scale it is easier to inspect and debug than an
 approximate index. Add FAISS only after retrieval quality has been demonstrated
@@ -206,6 +252,22 @@ Run the live smoke test after restoring the service and tunnel:
 ```bash
 conda activate patent-agent-client
 python scripts/smoke_test_embeddings.py
+```
+
+Run the public retrieval benchmark:
+
+```bash
+conda run -n patent-agent-client \
+  python scripts/evaluate_retrieval.py --query-mode plain --batch-size 16
+conda run -n patent-agent-client \
+  python scripts/evaluate_retrieval.py --query-mode instruction --batch-size 16
+```
+
+Run BM25 and the graded comparison:
+
+```bash
+conda run -n patent-agent-client python scripts/evaluate_bm25.py
+conda run -n patent-agent-client python scripts/compare_retrieval.py
 ```
 
 Check the local tunnel:

@@ -5,8 +5,9 @@ prior-art analysis. The long-term goal is to research public patents and papers
 without disclosing a user's confidential invention details to unapproved
 third-party services, then produce the final report in a trusted environment.
 
-The repository currently implements only the embedding access layer. It is not
-yet a complete patent-writing or retrieval-augmented generation system.
+The repository currently implements the embedding access layer, a small public
+patent benchmark, and exact cosine-similarity retrieval with evaluation. It is
+not yet a complete patent-writing or retrieval-augmented generation system.
 
 ## Current Architecture
 
@@ -35,13 +36,20 @@ does not log input text or vector values.
 - Dependency-free Python client using the standard library
 - Unit tests with an in-memory mocked transport
 - Live smoke test confirming 2,560-dimensional single and batch outputs
+- Public benchmark with 30 patent titles and abstracts, stable source metadata,
+  and 10 manually labeled retrieval queries
+- Batched document and query embedding
+- Exact NumPy cosine-similarity ranking with Top-1 and Top-5 results
+- Recall@5, nDCG@5, MRR, latency, and human-readable result reporting
+- Dependency-free Okapi BM25 baseline and side-by-side comparison
+- Fixed-constant Reciprocal Rank Fusion over complete BM25 and embedding ranks
+- 108 pooled, graded relevance judgments with written rationales
+- Query-instruction and document-representation experiments
 
 ## Not Yet Implemented
 
-- Patent or paper collection
 - Document normalization and chunking
-- Vector indexing or Top-K retrieval
-- Retrieval evaluation or BM25 comparison
+- Validated weighted or learned hybrid retrieval beyond fixed RRF
 - Privacy filtering for externally submitted research queries
 - External web-research integration
 - Local generative model for analysis and report writing
@@ -66,7 +74,8 @@ conda env create -f environment.yml
 conda activate patent-agent-client
 ```
 
-The client has no third-party Python runtime dependencies.
+The embedding HTTP client has no third-party Python runtime dependencies. The
+retrieval layer uses NumPy for vector operations.
 
 ## GPU Embedding Service
 
@@ -128,16 +137,77 @@ batch_dimensions=[2560, 2560]
 
 Only public or fictional strings are used by the smoke test.
 
+Run the retrieval evaluation:
+
+```bash
+conda run -n patent-agent-client \
+  python scripts/evaluate_retrieval.py --query-mode plain --batch-size 16
+conda run -n patent-agent-client \
+  python scripts/evaluate_retrieval.py --query-mode instruction --batch-size 16
+```
+
+The command prints aggregate metrics and per-query Top-5 results. It also writes
+the complete machine-readable report to
+`artifacts/public_patent_evaluation.json`. See
+`docs/retrieval_baseline.md` for the verified baseline and manual review.
+
+Run BM25 and compare both systems against the pooled graded judgments:
+
+```bash
+conda run -n patent-agent-client python scripts/evaluate_bm25.py
+conda run -n patent-agent-client python scripts/compare_retrieval.py
+```
+
+The three primary metrics are complementary: Recall@5 measures coverage,
+nDCG@5 measures graded relevance and ranking quality, and MRR measures the
+position of the first relevant result. None replaces the others.
+
+The verified comparison is:
+
+| System | Recall@5 | Recall@10 | nDCG@5 | nDCG@10 | MRR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 0.5205 | 0.7824 | 0.7622 | 0.7977 | 0.9000 |
+| Plain embedding | 0.6238 | 0.7929 | 0.8766 | 0.8852 | 1.0000 |
+| **Instructed embedding** | **0.6984** | **0.9014** | **0.9734** | **0.9513** | **1.0000** |
+| RRF with plain embedding | 0.6256 | 0.8058 | 0.8798 | 0.8854 | 0.9500 |
+| RRF with instructed embedding | 0.6298 | 0.8843 | 0.8834 | 0.9089 | 0.9500 |
+
+The labels are pooled title-and-abstract judgments for retrieval evaluation,
+not legal prior-art determinations. Capacity-Normalized Recall@5 is not used as
+a primary metric. Top-5 emphasizes front-page quality; Top-10 provides a wider
+coverage view. This benchmark has only 30 patents and 10 queries, so its results
+must not be treated as representative of a real patent collection.
+
 ## Repository Layout
 
 ```text
 environment.yml
 scripts/
+  compare_retrieval.py
+  collect_public_patents.py
+  evaluate_bm25.py
+  evaluate_retrieval.py
+  experiment_retrieval_variants.py
   smoke_test_embeddings.py
+data/public_patents/
+  graded_judgments.jsonl
+  graded_judgments_variants.jsonl
+  metadata.json
+  patents.jsonl
+  queries.jsonl
 src/patent_agent/
+  bm25.py
   embedding_client.py
+  retrieval.py
+  rrf.py
 tests/
+  test_bm25.py
   test_embedding_client.py
+  test_public_patent_dataset.py
+  test_retrieval.py
+  test_rrf.py
+docs/
+  retrieval_baseline.md
 HANDOFF.md
 ```
 
@@ -146,15 +216,12 @@ is intentionally excluded through `.gitignore`.
 
 ## Recommended Next Milestone
 
-Build a small, public-data retrieval benchmark before introducing FAISS or a
-generative model:
+Expand retrieval coverage before introducing FAISS or a generative model:
 
-1. Collect 30-50 public patent titles and abstracts with stable source metadata.
-2. Create 10-15 labeled research queries using no confidential material.
-3. Embed documents and queries with the existing client.
-4. Rank documents using exact cosine similarity with NumPy.
-5. Report Recall@1, Recall@5, MRR, latency, and qualitative failure cases.
-6. Compare the results against a BM25 baseline.
+1. Use instructed queries with title-plus-abstract documents as the default.
+2. Expand the benchmark beyond the current distributed-ledger domain.
+3. Add more queries and confidence intervals before tuning any hybrid weights.
+4. Revisit hybrid retrieval only after the larger evaluation is stable.
 
 This milestone will determine whether the embedding model provides enough
 retrieval value to justify a larger RAG implementation.

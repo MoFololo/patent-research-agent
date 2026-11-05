@@ -1,0 +1,16 @@
+{
+  "contains_confidential_data": false,
+  "dataset_name": "public-dlt-patent-retrieval-seed-v1",
+  "labeling_method": "Manual title-and-abstract relevance review",
+  "patent_count": 30,
+  "query_count": 10,
+  "retrieved_at": "2026-11-04",
+  "schema_version": "1.0",
+  "source_dataset": "ExponentialScience/DLT-Patents",
+  "source_dataset_url": "https://huggingface.co/datasets/ExponentialScience/DLT-Patents",
+  "source_window": {
+    "length": 100,
+    "offset": 0,
+    "split": "train"
+  }
+}
