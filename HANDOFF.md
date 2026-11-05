@@ -191,6 +191,16 @@ reduces instructed nDCG and MRR and promotes a q09 false positive to rank one.
 The full methodology, per-query comparison, and cautions are in
 `docs/retrieval_baseline.md`.
 
+### Benchmark v2 tooling
+
+`docs/benchmark_v2.md` freezes a separate multidomain benchmark protocol. The
+tracked v2 directory contains design metadata only; it does not yet claim that
+the target corpus or human review exists. Tooling now supports ranking before
+labels exist, blind union pooling over BM25/plain/instructed Top-10 results,
+hard-negative validation, query-level bootstrap confidence intervals, domain
+slices, win/loss/tie counts, failure types, and weighted inter-annotator
+agreement. Tests pin the two v1 judgment files by SHA-256.
+
 ## 5. Current Operational Status
 
 As of the latest November 5, 2026 evaluation, the SSH tunnel and remote vLLM
@@ -223,8 +233,10 @@ architecture.
 Suggested scope:
 
 1. Keep instructed queries and title-plus-abstract documents as the default.
-2. Expand the benchmark beyond the distributed-ledger domain.
-3. Add more queries and confidence intervals before tuning hybrid weights.
+2. Populate benchmark v2 with 150–300 public patents and 25–40 queries across
+   4–6 domains, then conduct the system-blinded pooled review.
+3. Use the implemented confidence intervals, domain slices, and paired query
+   comparisons before tuning hybrid weights.
 4. Revisit fusion only after the larger evaluation is stable.
 
 Use exact search first. At this scale it is easier to inspect and debug than an

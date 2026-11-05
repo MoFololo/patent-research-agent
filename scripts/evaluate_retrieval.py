@@ -48,7 +48,9 @@ def _load_relevance(data_dir: Path) -> dict[str, dict[str, int]]:
             for judgment in item["judgments"]:
                 patent_id = judgment["patent_id"]
                 if patent_id in query_relevance:
-                    raise ValueError(f"Duplicate judgment: {item['query_id']} {patent_id}")
+                    raise ValueError(
+                        f"Duplicate judgment: {item['query_id']} {patent_id}"
+                    )
                 query_relevance[patent_id] = GRADE_VALUES[judgment["grade"]]
     return relevance
 
@@ -77,10 +79,11 @@ def evaluate(
     batch_size: int,
     client: EmbeddingClient,
     query_mode: str,
+    rank_only: bool = False,
 ) -> dict[str, Any]:
     patents = _read_jsonl(data_dir / "patents.jsonl")
     queries = _read_jsonl(data_dir / "queries.jsonl")
-    relevance_by_query = _load_relevance(data_dir)
+    relevance_by_query = {} if rank_only else _load_relevance(data_dir)
 
     patent_ids = [patent["patent_id"] for patent in patents]
     patents_by_id = {patent["patent_id"]: patent for patent in patents}
@@ -119,7 +122,7 @@ def evaluate(
             top_k=len(patent_ids),
         )
         ranked_ids = [result.patent_id for result in ranked]
-        relevance_by_id = relevance_by_query[query["query_id"]]
+        relevance_by_id = relevance_by_query.get(query["query_id"], {})
         relevant_ids = {
             patent_id
             for patent_id, relevance in relevance_by_id.items()
@@ -131,30 +134,37 @@ def evaluate(
             patent = patents_by_id[result.patent_id]
             top_five.append(
                 {
-                    "is_relevant": result.patent_id in relevant_ids,
                     "patent_id": result.patent_id,
                     "rank": result.rank,
-                    "relevance_grade": relevance_by_id.get(result.patent_id, 0),
                     "score": result.score,
                     "source_url": patent["source_url"],
                     "title": patent["title"],
                 }
             )
+            if not rank_only:
+                top_five[-1]["is_relevant"] = result.patent_id in relevant_ids
+                top_five[-1]["relevance_grade"] = relevance_by_id.get(
+                    result.patent_id, 0
+                )
 
-        query_results.append(
-            {
-                "query_id": query["query_id"],
-                "query": query["query"],
-                "mrr": reciprocal_rank(ranked_ids, relevant_ids),
-                "ndcg_at_10": ndcg_at_k(ranked_ids, relevance_by_id, 10),
-                "ndcg_at_5": ndcg_at_k(ranked_ids, relevance_by_id, 5),
-                "ranked_ids": ranked_ids,
-                "recall_at_10": recall_at_k(ranked_ids, relevant_ids, 10),
-                "recall_at_5": recall_at_k(ranked_ids, relevant_ids, 5),
-                "top_1": top_five[0],
-                "top_5": top_five,
-            }
-        )
+        query_result = {
+            "query_id": query["query_id"],
+            "query": query["query"],
+            "ranked_ids": ranked_ids,
+            "top_1": top_five[0],
+            "top_5": top_five,
+        }
+        if not rank_only:
+            query_result.update(
+                {
+                    "mrr": reciprocal_rank(ranked_ids, relevant_ids),
+                    "ndcg_at_10": ndcg_at_k(ranked_ids, relevance_by_id, 10),
+                    "ndcg_at_5": ndcg_at_k(ranked_ids, relevance_by_id, 5),
+                    "recall_at_10": recall_at_k(ranked_ids, relevant_ids, 10),
+                    "recall_at_5": recall_at_k(ranked_ids, relevant_ids, 5),
+                }
+            )
+        query_results.append(query_result)
 
     report = {
         "configuration": {
@@ -174,30 +184,23 @@ def evaluate(
             "query_embedding_total": query_seconds,
             "total_embedding": document_seconds + query_seconds,
         },
-        "metrics": {
+        "queries": query_results,
+    }
+    if not rank_only:
+        report["metrics"] = {
             "mrr": fmean(result["mrr"] for result in query_results),
-            "ndcg_at_10": fmean(
-                result["ndcg_at_10"] for result in query_results
-            ),
-            "ndcg_at_5": fmean(
-                result["ndcg_at_5"] for result in query_results
-            ),
-            "recall_at_10": fmean(
-                result["recall_at_10"] for result in query_results
-            ),
-            "recall_at_5": fmean(
-                result["recall_at_5"] for result in query_results
-            ),
-        },
-        "metric_definitions": {
+            "ndcg_at_10": fmean(result["ndcg_at_10"] for result in query_results),
+            "ndcg_at_5": fmean(result["ndcg_at_5"] for result in query_results),
+            "recall_at_10": fmean(result["recall_at_10"] for result in query_results),
+            "recall_at_5": fmean(result["recall_at_5"] for result in query_results),
+        }
+        report["metric_definitions"] = {
             "recall_at_5": "Coverage of all grade-1-or-2 judgments in Top-5.",
             "recall_at_10": "Coverage of all grade-1-or-2 judgments in Top-10.",
             "ndcg_at_5": "Graded Top-5 ranking quality using gains 0, 1, and 3.",
             "ndcg_at_10": "Graded Top-10 ranking quality using gains 0, 1, and 3.",
             "mrr": "Reciprocal rank of the first grade-1-or-2 judgment.",
-        },
-        "queries": query_results,
-    }
+        }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
@@ -270,14 +273,17 @@ def rescore_existing_report(
 
 
 def _print_summary(report: dict[str, Any], output_path: Path) -> None:
-    metrics = report["metrics"]
     latency = report["latency_seconds"]
     print("RETRIEVAL EVALUATION COMPLETE")
-    print(f"Recall@5={metrics['recall_at_5']:.4f}")
-    print(f"Recall@10={metrics['recall_at_10']:.4f}")
-    print(f"nDCG@5={metrics['ndcg_at_5']:.4f}")
-    print(f"nDCG@10={metrics['ndcg_at_10']:.4f}")
-    print(f"MRR={metrics['mrr']:.4f}")
+    if "metrics" in report:
+        metrics = report["metrics"]
+        print(f"Recall@5={metrics['recall_at_5']:.4f}")
+        print(f"Recall@10={metrics['recall_at_10']:.4f}")
+        print(f"nDCG@5={metrics['ndcg_at_5']:.4f}")
+        print(f"nDCG@10={metrics['ndcg_at_10']:.4f}")
+        print(f"MRR={metrics['mrr']:.4f}")
+    else:
+        print("metrics=not_scored")
     print(f"document_embedding_seconds={latency['document_embedding_total']:.4f}")
     print(f"query_embedding_seconds={latency['query_embedding_total']:.4f}")
     print(f"report={output_path}")
@@ -285,11 +291,13 @@ def _print_summary(report: dict[str, Any], output_path: Path) -> None:
     for query in report["queries"]:
         print(f"\n{query['query_id']}")
         for result in query["top_5"]:
-            print(
+            summary = (
                 f"  {result['rank']}. {result['patent_id']} "
-                f"score={result['score']:.4f} "
-                f"grade={result['relevance_grade']}"
+                f"score={result['score']:.4f}"
             )
+            if "relevance_grade" in result:
+                summary += f" grade={result['relevance_grade']}"
+            print(summary)
 
 
 def main() -> int:
@@ -311,6 +319,11 @@ def main() -> int:
         default="plain",
     )
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument(
+        "--rank-only",
+        action="store_true",
+        help="Generate rankings before judgments exist; do not compute metrics.",
+    )
     parser.add_argument("--base-url", default="http://127.0.0.1:8002/v1")
     parser.add_argument("--timeout-seconds", type=float, default=120.0)
     parser.add_argument(
@@ -346,6 +359,7 @@ def main() -> int:
             batch_size=args.batch_size,
             client=client,
             query_mode=args.query_mode,
+            rank_only=args.rank_only,
         )
     _print_summary(report, output_path)
     return 0

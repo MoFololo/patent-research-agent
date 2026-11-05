@@ -1,0 +1,31 @@
+{
+  "benchmark_status": "design_and_tooling",
+  "contains_confidential_data": false,
+  "dataset_name": "public-multidomain-patent-retrieval-v2",
+  "document_representation": "title + abstract",
+  "grade_scale": {
+    "highly_relevant": 2,
+    "not_relevant": 0,
+    "partially_relevant": 1
+  },
+  "judgment_policy": "Blind pooled title-and-abstract relevance review",
+  "pooling_systems": [
+    "bm25",
+    "embedding_plain",
+    "embedding_instructed"
+  ],
+  "pooling_top_k_per_system": 10,
+  "schema_version": "2.0",
+  "target_domain_count": {
+    "maximum": 6,
+    "minimum": 4
+  },
+  "target_patent_count": {
+    "maximum": 300,
+    "minimum": 150
+  },
+  "target_query_count": {
+    "maximum": 40,
+    "minimum": 25
+  }
+}

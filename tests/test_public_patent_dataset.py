@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -108,6 +109,20 @@ class PublicPatentDatasetTest(unittest.TestCase):
         self.assertEqual(grade_counts["highly_relevant"], 37)
         self.assertEqual(grade_counts["partially_relevant"], 31)
         self.assertEqual(grade_counts["not_relevant"], 40)
+
+    def test_v1_judgments_are_immutable(self) -> None:
+        expected_hashes = {
+            "graded_judgments.jsonl": (
+                "1c95d225aea2777a27f45344fb2eeb26874085730a1414eaf811b63890f649f7"
+            ),
+            "graded_judgments_variants.jsonl": (
+                "c7e778d42081a996b1632dfe8f3ba1dc5781a1b912ad0ea3b5121a0b20238603"
+            ),
+        }
+        for filename, expected_hash in expected_hashes.items():
+            with self.subTest(filename=filename):
+                digest = hashlib.sha256((DATA_DIR / filename).read_bytes()).hexdigest()
+                self.assertEqual(digest, expected_hash)
 
 
 if __name__ == "__main__":

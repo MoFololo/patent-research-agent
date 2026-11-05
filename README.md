@@ -45,6 +45,9 @@ does not log input text or vector values.
 - Fixed-constant Reciprocal Rank Fusion over complete BM25 and embedding ranks
 - 108 pooled, graded relevance judgments with written rationales
 - Query-instruction and document-representation experiments
+- A separate benchmark v2 protocol with immutable-v1 checks, blind three-system
+  pooling, hard-negative labels, bootstrap confidence intervals, domain slices,
+  query win/loss counts, failure types, and inter-annotator agreement
 
 ## Not Yet Implemented
 
@@ -183,11 +186,15 @@ must not be treated as representative of a real patent collection.
 ```text
 environment.yml
 scripts/
+  analyze_benchmark_v2.py
+  build_benchmark_v2_pool.py
   compare_retrieval.py
+  deblind_benchmark_v2_review.py
   collect_public_patents.py
   evaluate_bm25.py
   evaluate_retrieval.py
   experiment_retrieval_variants.py
+  validate_benchmark_v2.py
   smoke_test_embeddings.py
 data/public_patents/
   graded_judgments.jsonl
@@ -195,6 +202,9 @@ data/public_patents/
   metadata.json
   patents.jsonl
   queries.jsonl
+data/public_patents_v2/
+  README.md
+  metadata.json
 src/patent_agent/
   bm25.py
   embedding_client.py
@@ -207,6 +217,7 @@ tests/
   test_retrieval.py
   test_rrf.py
 docs/
+  benchmark_v2.md
   retrieval_baseline.md
 HANDOFF.md
 ```
@@ -219,8 +230,10 @@ is intentionally excluded through `.gitignore`.
 Expand retrieval coverage before introducing FAISS or a generative model:
 
 1. Use instructed queries with title-plus-abstract documents as the default.
-2. Expand the benchmark beyond the current distributed-ledger domain.
-3. Add more queries and confidence intervals before tuning any hybrid weights.
+2. Populate the frozen benchmark v2 protocol with 150–300 public patents and
+   25–40 queries across 4–6 domains, then conduct blind pooled review.
+3. Use the implemented bootstrap intervals and domain slices before tuning any
+   hybrid weights.
 4. Revisit hybrid retrieval only after the larger evaluation is stable.
 
 This milestone will determine whether the embedding model provides enough
