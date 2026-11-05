@@ -1,0 +1,33 @@
+# Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Python and Conda environments
+.venv/
+venv/
+.conda/
+env/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local runtime output
+logs/
+artifacts/
+data/private/
+
+# macOS and editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Unrelated research project currently stored in this directory.
+# It is intentionally excluded from the patent-agent repository.
+finite-lifespan-nn/
