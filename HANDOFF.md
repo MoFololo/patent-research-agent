@@ -202,10 +202,12 @@ hard-negative validation, query-level bootstrap confidence intervals, domain
 slices, win/loss/tie counts, failure types, and weighted inter-annotator
 agreement. Tests pin the two v1 judgment files by SHA-256.
 
-The pilot BM25 ranking has been generated locally. As of the latest check,
-nothing was listening on `127.0.0.1:8002`, so plain and instructed embedding
-rankings and the three-system blind pool remain pending restoration of the
-authorized embedding service and SSH tunnel.
+The pilot has completed BM25, plain embedding, and instructed embedding
+rankings through the authorized SSH tunnel. Its blind union pool contains 177
+single-reviewer judgments, including one hard negative per query. The full
+diagnostic result is in `docs/benchmark_v2_pilot.md`. Because no second
+independent reviewer participated, the pilot has no agreement statistic and
+must not be treated as a formal model-selection benchmark.
 
 ## 5. Current Operational Status
 

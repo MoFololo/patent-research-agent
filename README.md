@@ -48,6 +48,8 @@ does not log input text or vector values.
 - A separate benchmark v2 protocol with immutable-v1 checks, blind three-system
   pooling, hard-negative labels, bootstrap confidence intervals, domain slices,
   query win/loss counts, failure types, and inter-annotator agreement
+- A completed 60-patent, 12-query, six-domain workflow pilot with 177
+  single-reviewer judgments; its results are diagnostic, not a formal benchmark
 
 ## Not Yet Implemented
 
@@ -225,6 +227,7 @@ tests/
   test_rrf.py
 docs/
   benchmark_v2.md
+  benchmark_v2_pilot.md
   retrieval_baseline.md
 HANDOFF.md
 ```

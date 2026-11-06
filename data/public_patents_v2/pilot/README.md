@@ -28,5 +28,8 @@ conda run -n patent-agent-client \
   python scripts/validate_benchmark_v2_pilot.py
 ```
 
-No `judgments.jsonl` exists yet. The validator reports `not_started` until the
-three-system blind pool is independently reviewed and adjudicated.
+The three-system pool contains 177 judged pairs: 31 highly relevant, 37
+partially relevant, and 109 not relevant, including one hard negative per
+query. A single AI pilot reviewer produced these labels, so they validate the
+workflow but cannot support inter-annotator or model-selection claims. Results
+and confidence intervals are documented in `docs/benchmark_v2_pilot.md`.

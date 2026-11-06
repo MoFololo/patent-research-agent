@@ -1,5 +1,5 @@
 {
-  "benchmark_status": "pilot_corpus_and_queries_frozen",
+  "benchmark_status": "pilot_single_reviewer_complete",
   "contains_confidential_data": false,
   "dataset_name": "public-multidomain-patent-retrieval-v2-pilot",
   "document_representation": "title + abstract",
@@ -13,6 +13,9 @@
   },
   "patent_count": 60,
   "query_count": 12,
+  "judgment_count": 177,
+  "reviewer_count": 1,
+  "reviewer_policy": "Single AI pilot reviewer; no inter-annotator claims",
   "retrieved_at": "2026-11-05",
   "schema_version": "2.0-pilot",
   "selection_method": "Predeclared CPC prefixes and query-term scoring",

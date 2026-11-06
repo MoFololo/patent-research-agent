@@ -19,7 +19,9 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     ]
 
 
-def validate(data_dir: Path) -> dict[str, int | str]:
+def validate(
+    data_dir: Path, *, gold_annotator: str = "reviewer-ai-pilot"
+) -> dict[str, int | str]:
     patents = _read_jsonl(data_dir / "patents.jsonl")
     queries = _read_jsonl(data_dir / "queries.jsonl")
     patent_ids = [item["patent_id"] for item in patents]
@@ -81,7 +83,7 @@ def validate(data_dir: Path) -> dict[str, int | str]:
         if key in seen:
             raise ValueError("duplicate annotator judgment")
         seen.add(key)
-        if item["annotator_id"] == "adjudicated":
+        if item["annotator_id"] == gold_annotator:
             grades_by_query[item["query_id"]].add(item["grade"])
             if item.get("hard_negative", False):
                 if item["grade"] != "not_relevant":
@@ -104,8 +106,9 @@ def main() -> int:
         type=Path,
         default=PROJECT_ROOT / "data" / "public_patents_v2" / "pilot",
     )
+    parser.add_argument("--gold-annotator", default="reviewer-ai-pilot")
     args = parser.parse_args()
-    result = validate(args.data_dir)
+    result = validate(args.data_dir, gold_annotator=args.gold_annotator)
     print("BENCHMARK V2 PILOT VALID")
     for name, value in result.items():
         print(f"{name}={value}")

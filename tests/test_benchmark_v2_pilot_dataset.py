@@ -61,7 +61,7 @@ class BenchmarkV2PilotDatasetTest(unittest.TestCase):
     def test_queries_were_frozen_before_rankings(self) -> None:
         self.assertEqual(
             self.metadata["benchmark_status"],
-            "pilot_corpus_and_queries_frozen",
+            "pilot_single_reviewer_complete",
         )
         self.assertEqual(
             self.metadata["selection_method"],
@@ -71,13 +71,48 @@ class BenchmarkV2PilotDatasetTest(unittest.TestCase):
             [query["query_id"] for query in self.queries],
             [f"p{index:02d}" for index in range(1, 13)],
         )
-        self.assertTrue(all(not query["failure_types"] for query in self.queries))
+        self.assertEqual(
+            [query["query"] for query in self.queries],
+            [
+                "secure authentication and encrypted communication between network devices",
+                "detecting malicious network activity and protecting transmitted data",
+                "detecting and tracking objects across video image frames",
+                "classifying image content using a trained machine learning model",
+                "beamforming and antenna control for wireless signal transmission",
+                "cellular handover and radio resource allocation for mobile devices",
+                "endoscopic imaging and instrument control inside a body lumen",
+                "noninvasive physiological monitoring using wearable body sensors",
+                "battery thermal management and temperature control during charging",
+                "electrode and electrolyte structures for rechargeable battery cells",
+                "robotic gripping and object manipulation using force feedback",
+                "industrial machine motion planning and automated process control",
+            ],
+        )
 
-    def test_pilot_validator_passes_before_review(self) -> None:
+    def test_pilot_validator_passes_after_review(self) -> None:
         result = validate(DATA_DIR)
         self.assertEqual(result["patent_count"], 60)
         self.assertEqual(result["query_count"], 12)
-        self.assertEqual(result["judgment_status"], "not_started")
+        self.assertEqual(result["judgment_status"], "complete")
+
+    def test_single_reviewer_judgments_cover_the_blind_pool(self) -> None:
+        judgments = _read_jsonl(DATA_DIR / "judgments.jsonl")
+        self.assertEqual(len(judgments), 177)
+        self.assertEqual(
+            {item["annotator_id"] for item in judgments},
+            {"reviewer-ai-pilot"},
+        )
+        self.assertEqual(
+            Counter(item["grade"] for item in judgments),
+            Counter(
+                {
+                    "highly_relevant": 31,
+                    "partially_relevant": 37,
+                    "not_relevant": 109,
+                }
+            ),
+        )
+        self.assertEqual(sum(item["hard_negative"] for item in judgments), 12)
 
 
 if __name__ == "__main__":
