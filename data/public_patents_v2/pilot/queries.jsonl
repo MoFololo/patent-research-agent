@@ -1,0 +1,12 @@
+{"domain": "distributed_security", "failure_types": [], "query": "secure authentication and encrypted communication between network devices", "query_id": "p01"}
+{"domain": "distributed_security", "failure_types": [], "query": "detecting malicious network activity and protecting transmitted data", "query_id": "p02"}
+{"domain": "machine_learning_vision", "failure_types": [], "query": "detecting and tracking objects across video image frames", "query_id": "p03"}
+{"domain": "machine_learning_vision", "failure_types": [], "query": "classifying image content using a trained machine learning model", "query_id": "p04"}
+{"domain": "wireless_networks", "failure_types": [], "query": "beamforming and antenna control for wireless signal transmission", "query_id": "p05"}
+{"domain": "wireless_networks", "failure_types": [], "query": "cellular handover and radio resource allocation for mobile devices", "query_id": "p06"}
+{"domain": "medical_devices", "failure_types": [], "query": "endoscopic imaging and instrument control inside a body lumen", "query_id": "p07"}
+{"domain": "medical_devices", "failure_types": [], "query": "noninvasive physiological monitoring using wearable body sensors", "query_id": "p08"}
+{"domain": "energy_storage", "failure_types": [], "query": "battery thermal management and temperature control during charging", "query_id": "p09"}
+{"domain": "energy_storage", "failure_types": [], "query": "electrode and electrolyte structures for rechargeable battery cells", "query_id": "p10"}
+{"domain": "robotics_control", "failure_types": [], "query": "robotic gripping and object manipulation using force feedback", "query_id": "p11"}
+{"domain": "robotics_control", "failure_types": [], "query": "industrial machine motion planning and automated process control", "query_id": "p12"}

@@ -194,12 +194,18 @@ The full methodology, per-query comparison, and cautions are in
 ### Benchmark v2 tooling
 
 `docs/benchmark_v2.md` freezes a separate multidomain benchmark protocol. The
-tracked v2 directory contains design metadata only; it does not yet claim that
-the target corpus or human review exists. Tooling now supports ranking before
+tracked v2 directory now also contains a frozen 60-patent, 12-query pilot over
+six domains. The pilot has no judgments yet and does not claim model-quality
+results. Tooling supports ranking before
 labels exist, blind union pooling over BM25/plain/instructed Top-10 results,
 hard-negative validation, query-level bootstrap confidence intervals, domain
 slices, win/loss/tie counts, failure types, and weighted inter-annotator
 agreement. Tests pin the two v1 judgment files by SHA-256.
+
+The pilot BM25 ranking has been generated locally. As of the latest check,
+nothing was listening on `127.0.0.1:8002`, so plain and instructed embedding
+rankings and the three-system blind pool remain pending restoration of the
+authorized embedding service and SSH tunnel.
 
 ## 5. Current Operational Status
 

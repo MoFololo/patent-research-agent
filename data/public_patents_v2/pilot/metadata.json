@@ -1,0 +1,24 @@
+{
+  "benchmark_status": "pilot_corpus_and_queries_frozen",
+  "contains_confidential_data": false,
+  "dataset_name": "public-multidomain-patent-retrieval-v2-pilot",
+  "document_representation": "title + abstract",
+  "domain_counts": {
+    "distributed_security": 10,
+    "energy_storage": 10,
+    "machine_learning_vision": 10,
+    "medical_devices": 10,
+    "robotics_control": 10,
+    "wireless_networks": 10
+  },
+  "patent_count": 60,
+  "query_count": 12,
+  "retrieved_at": "2026-11-05",
+  "schema_version": "2.0-pilot",
+  "selection_method": "Predeclared CPC prefixes and query-term scoring",
+  "source_archive": "hupd-sample-jan-2016.tar.gz",
+  "source_archive_sha256": "c8db7a2e730f04a95946847d39a74b4a9ea53b0f4fd357bb8789abd77684e37f",
+  "source_commit": "f570a84b03663180b6034c1f7f4c15864f94385e",
+  "source_dataset": "HUPD/hupd",
+  "source_license": "CC-BY-SA-4.0"
+}

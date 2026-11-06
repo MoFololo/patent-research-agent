@@ -6,6 +6,12 @@ Benchmark v2 is currently at the design-and-tooling stage. The existing
 30-patent, 10-query, 108-judgment benchmark remains an immutable regression
 set. It must not be enlarged, relabeled, or used to tune v2.
 
+The first pilot corpus is frozen under `data/public_patents_v2/pilot`: 60
+patents, 12 pre-ranking queries, and six domains. It validates the mechanics,
+not model quality. Its keyword-assisted corpus selection deliberately favors
+small relevant clusters and therefore cannot support general performance
+claims.
+
 The completed v2 target is 150–300 public patents and 25–40 queries across
 4–6 technical domains. A practical initial allocation is 30 patents and 5–7
 queries in each of six domains:

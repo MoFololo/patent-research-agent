@@ -188,6 +188,7 @@ environment.yml
 scripts/
   analyze_benchmark_v2.py
   build_benchmark_v2_pool.py
+  collect_benchmark_v2_pilot.py
   compare_retrieval.py
   deblind_benchmark_v2_review.py
   collect_public_patents.py
@@ -195,6 +196,7 @@ scripts/
   evaluate_retrieval.py
   experiment_retrieval_variants.py
   validate_benchmark_v2.py
+  validate_benchmark_v2_pilot.py
   smoke_test_embeddings.py
 data/public_patents/
   graded_judgments.jsonl
@@ -205,6 +207,11 @@ data/public_patents/
 data/public_patents_v2/
   README.md
   metadata.json
+  pilot/
+    README.md
+    metadata.json
+    patents.jsonl
+    queries.jsonl
 src/patent_agent/
   bm25.py
   embedding_client.py
