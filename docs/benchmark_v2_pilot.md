@@ -1,10 +1,10 @@
 # Benchmark v2 Pilot Results
 
-**Run date:** November 5, 2026
+**Run date:** November 5, 2026; partial blind audit November 15, 2026
 **Corpus:** 60 public U.S. patent applications
 **Queries:** 12 across six domains
-**Judgments:** 177 pooled title-and-abstract pairs
-**Reviewer:** one AI pilot reviewer
+**Judgments:** 177 primary labels plus 48 independently blinded audit labels
+**Reviewers:** one full AI reviewer and one partial AI audit reviewer
 **Pool:** union of BM25, plain embedding, and instructed embedding Top-10
 
 ## Interpretation boundary
@@ -13,10 +13,12 @@ This pilot validates the data, ranking, blind-review, deblinding, validation,
 and statistical-analysis workflow. It is not a model-selection benchmark.
 
 The corpus was selected with predeclared CPC prefixes and query terms to create
-small topical clusters. The same single AI reviewer labeled all 177 pairs, so
-there is no independent agreement measurement. The confidence intervals only
-measure variation over these 12 queries; they do not account for reviewer or
-corpus-selection uncertainty.
+small topical clusters. A second AI pass independently reviewed 48 pairs
+(27.1%) without seeing the original labels, ranks, systems, scores, or audit
+strata. Because both passes are AI reviews rather than independent domain
+experts, their agreement is a diagnostic quality check rather than expert
+validation. The confidence intervals only measure variation over these 12
+queries; they do not account for reviewer or corpus-selection uncertainty.
 
 ## Aggregate results
 
@@ -59,6 +61,35 @@ The pool contains 31 highly relevant, 37 partially relevant, and 109 not
 relevant judgments. Twelve not-relevant pairs are explicitly marked as hard
 negatives, one per query.
 
+## Partial blind audit
+
+The audit sampled three ordinary pairs per query plus the source review's one
+designated hard negative per query. The 48 records were shuffled and presented
+with only the query, title, abstract, and an opaque identifier. The second
+review was completed before the original labels and audit strata were exposed.
+
+| Audit measure | Result |
+| --- | ---: |
+| Reviewed pairs | 48 / 177 (27.1%) |
+| Exact grade agreement | 36 / 48 (75.0%) |
+| Linearly weighted Cohen's kappa | 0.6484 |
+| Severe `highly_relevant` vs `not_relevant` conflicts | 0 |
+| Representative random subset agreement | 27 / 36 (75.0%) |
+| Representative random subset weighted kappa | 0.6897 |
+| Designated hard negatives independently recognized | 5 / 12 |
+
+All 12 grade disagreements and nine hard-negative-only disagreements were
+adjudicated. Grade differences were concentrated at the `partially_relevant`
+boundary: whether one matched sub-intent or an adjacent mechanism was material
+enough to count. The hard-negative mismatch shows that the original rule was
+too broad and its rationales were too generic. A hard negative now requires a
+plausible retrieval trap from strong terminology or operating-context overlap,
+not a single generic shared word.
+
+The audit falls slightly below the predeclared 0.70 weighted-kappa engineering
+gate. It does not invalidate the pilot, but it does block expansion of this
+AI-labeled corpus as a formal benchmark.
+
 Post-review query tags occur as follows:
 
 - broad query: 3;
@@ -72,10 +103,13 @@ Post-review query tags occur as follows:
 
 ## Gate before the formal benchmark
 
-The pipeline is operational. Before scaling to the formal 150–300 patent
-benchmark, obtain a second independent reviewer for at least 20–30% of this
-pool, calculate weighted Cohen's kappa, and resolve guideline disagreements.
-Do not tune RRF or embedding instructions on these 12 pilot queries.
+The pipeline and partial audit are complete. Do not scale this corpus to the
+formal 150–300 patent benchmark yet. Freeze it as a diagnostic pilot, use a
+public examiner-derived retrieval collection for external validation, and
+build the public-data end-to-end research path next. Revisit corpus expansion
+only when the downstream workflow exposes specific retrieval failures or a
+human/domain-expert audit becomes available. Do not tune RRF or embedding
+instructions on these 12 pilot queries.
 
 ## Reproduce the statistical report
 

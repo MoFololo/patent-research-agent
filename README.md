@@ -1,15 +1,32 @@
 # Patent Research Agent
 
-An experimental, privacy-conscious research system for supporting patent and
-prior-art analysis. The long-term goal is to research public patents and papers
-without disclosing a user's confidential invention details to unapproved
-third-party services, then produce the final report in a trusted environment.
+A privacy-conscious semester MVP for retrieving public patent candidates from a
+local corpus, locating exact source excerpts, and producing traceable Markdown
+and JSON reports. Outputs are unverified retrieval candidates for human judgment,
+not prior-art, validity, infringement or patentability determinations.
 
-The repository currently implements the embedding access layer, a small public
-patent benchmark, and exact cosine-similarity retrieval with evaluation. It is
-not yet a complete patent-writing or retrieval-augmented generation system.
+**Current default: offline BM25 + `--verification-mode off`.** No verifier is
+constructed or called in this mode. Confidential inventions must not be entered.
+The optional lexical verifier is an experimental diagnostic and rejected every
+positive pair in the frozen PatentMatch experiment.
 
-## Current Architecture
+See the [final project report](docs/final_project.md) for scope, architecture,
+results, failed verification experiment, reproducibility and limitations. Three
+[tracked example reports](examples/final_mvp/README.md) make the final output
+reviewable without relying on ignored local artifacts. The battery report retains
+its rank-4 marine-maintenance false positive (only `management` matches), recorded
+in the example manifest and final report; candidate counts are not accuracy claims.
+
+```bash
+conda activate patent-agent-client
+python scripts/run_demo_cases.py
+```
+
+This generates three fixed public-query reports under unique names in `artifacts/`,
+without network, GPU, models or benchmark labels. To choose names, append
+`--output-prefix artifacts/my_final_demo`; existing files are refused.
+
+## Optional Embedding Architecture
 
 ```text
 MacBook
@@ -48,17 +65,16 @@ does not log input text or vector values.
 - A separate benchmark v2 protocol with immutable-v1 checks, blind three-system
   pooling, hard-negative labels, bootstrap confidence intervals, domain slices,
   query win/loss counts, failure types, and inter-annotator agreement
-- A completed 60-patent, 12-query, six-domain workflow pilot with 177
-  single-reviewer judgments; its results are diagnostic, not a formal benchmark
+- A completed 60-patent, 12-query, six-domain workflow pilot with 177 primary
+  judgments and a blinded 48-pair audit; its results remain diagnostic
 
 ## Not Yet Implemented
 
-- Document normalization and chunking
 - Validated weighted or learned hybrid retrieval beyond fixed RRF
 - Privacy filtering for externally submitted research queries
 - External web-research integration
 - Local generative model for analysis and report writing
-- End-to-end patent report generation
+- Generative patent analysis and report writing
 
 ## Safety Boundaries
 
@@ -88,7 +104,7 @@ On the authorized GPU server:
 
 ```bash
 conda activate patent-agent
-CUDA_VISIBLE_DEVICES=4 \
+CUDA_VISIBLE_DEVICES=<approved-gpu-index> \
   vllm serve Qwen/Qwen3-Embedding-4B \
   --runner pooling \
   --host 127.0.0.1 \
@@ -188,47 +204,51 @@ must not be treated as representative of a real patent collection.
 ```text
 environment.yml
 scripts/
-  analyze_benchmark_v2.py
-  build_benchmark_v2_pool.py
-  collect_benchmark_v2_pilot.py
-  compare_retrieval.py
-  deblind_benchmark_v2_review.py
-  collect_public_patents.py
+  run_public_research.py
+  run_demo_cases.py
+  evaluate_two_stage.py
+  import_patentmatch_subset.py
   evaluate_bm25.py
   evaluate_retrieval.py
-  experiment_retrieval_variants.py
-  validate_benchmark_v2.py
-  validate_benchmark_v2_pilot.py
-  smoke_test_embeddings.py
 data/public_patents/
-  graded_judgments.jsonl
-  graded_judgments_variants.jsonl
-  metadata.json
+data/public_patents_v2/pilot/
   patents.jsonl
   queries.jsonl
-data/public_patents_v2/
-  README.md
+  judgments.jsonl
+  audit_judgments.jsonl
+  audit_adjudications.jsonl
+data/patentmatch_small/
   metadata.json
-  pilot/
-    README.md
-    metadata.json
-    patents.jsonl
-    queries.jsonl
+  pairs.jsonl
 src/patent_agent/
   bm25.py
+  documents.py
+  embedding_cache.py
   embedding_client.py
+  patentmatch.py
+  research.py
+  research_evaluation.py
   retrieval.py
   rrf.py
+  staged_retrieval.py
+  verification.py
 tests/
-  test_bm25.py
-  test_embedding_client.py
-  test_public_patent_dataset.py
-  test_retrieval.py
-  test_rrf.py
+  test_final_mvp.py
+  test_two_stage_research.py
+  test_patentmatch_evaluation.py
+  ...
 docs/
+  final_project.md
+  public_research.md
   benchmark_v2.md
   benchmark_v2_pilot.md
   retrieval_baseline.md
+examples/final_mvp/
+  README.md
+  manifest.json
+  battery.md
+  video.md
+  security.md
 HANDOFF.md
 ```
 
@@ -237,14 +257,74 @@ is intentionally excluded through `.gitignore`.
 
 ## Recommended Next Milestone
 
-Expand retrieval coverage before introducing FAISS or a generative model:
+Complete the final demonstration and project report. Keep benchmark, blind audit,
+adjudication and PatentMatch data frozen. No new verifier labels or tuning are
+part of this milestone. Complex verification, professional annotation, semantic
+reranking, external search, privacy query filtering and generative legal analysis
+remain future work. The pilot did not meet the 0.70 agreement gate.
 
-1. Use instructed queries with title-plus-abstract documents as the default.
-2. Populate the frozen benchmark v2 protocol with 150–300 public patents and
-   25–40 queries across 4–6 domains, then conduct blind pooled review.
-3. Use the implemented bootstrap intervals and domain slices before tuning any
-   hybrid weights.
-4. Revisit hybrid retrieval only after the larger evaluation is stable.
+## Two-stage public research
 
-This milestone will determine whether the embedding model provides enough
-retrieval value to justify a larger RAG implementation.
+Public/fictional query → **title + abstract patent retrieval (Top-20)** →
+**body passage retrieval within candidate patents** → traceable candidate excerpts
+→ JSON/Markdown report → human judgment. Title-only chunks never become passages.
+
+```bash
+conda activate patent-agent-client
+python scripts/run_public_research.py \
+  --query "battery thermal management during charging" \
+  --data-dir data/public_patents_v2/pilot \
+  --retriever bm25 --verification-mode off --candidate-k 20 --top-k 5 \
+  --json-output artifacts/demo_battery.json \
+  --markdown-output artifacts/demo_battery.md
+python scripts/run_demo_cases.py
+```
+
+The three demo queries cover battery thermal management during charging, video
+object detection/tracking, and secure authentication/encrypted network communication.
+Each returns 20 patent candidates and 5 candidate passages on the frozen pilot.
+
+BM25 works offline. Embedding uses instructed queries, the loopback client,
+content-hash caching and exact cosine ranking; select `--retriever embedding
+--cache artifacts/two_stage_embeddings.json` when the service is available.
+Service failure produces a short error and does not affect BM25. Existing report
+paths are refused. Defaults: 1,000-character windows, 150 overlap, one passage
+per patent; `--candidate-k` controls patents and `--top-k` selected passages.
+
+Schema 3 records `candidate_passages`, diagnostics, both stage ranks/scores,
+source spans, raw excerpts, links and deterministic source hashes. Off mode marks
+all candidates `not_verified` / `none`, returning `no_candidate_passages` if no
+rankable body passages exist. Scores and matched terms explain ranking only.
+
+`--verification-mode lexical` retains unchanged `lexical-facets-v1` as an
+**experimental heuristic**, without professional validation. Its direct/partial/
+rejected diagnostics have `experimental_heuristic: true`. Rejected passages never
+enter the Markdown candidate list; no accepted passages yields `insufficient_evidence`.
+Public-data declarations are required, not automatically verified for confidentiality.
+
+### Evaluation and acceptance
+
+```bash
+python scripts/evaluate_two_stage.py --retriever bm25 \
+  --instructed-rankings artifacts/v2_pilot_embedding_instructed.json \
+  --output artifacts/two_stage_evaluation_recheck.json
+python -m unittest discover -s tests -v
+```
+
+**73 tests passed (November 17 MVP acceptance).** Historical results: On 12 pilot queries, the primary instructed embedding
+baseline (reused frozen patent rankings) scores Recall@5 **0.8150**, nDCG@5
+**0.8927**, MRR **1.0000**. The new offline BM25 patent run scores **0.6463 /
+0.6715 / 0.7986**. Original benchmark metrics/labels are untouched.
+
+A real, frozen [PatentMatch subset](data/patentmatch_small/README.md) now contains
+12 claims and 24 prior-art passage pairs with official archive/row hashes,
+selection rules and CC-BY-4.0 attribution. BM25 passage Recall@5 is **0.9167** and
+nDCG@5 **0.7207** before verification, but both are **0 after verification**.
+Over all 288 query–passage pairs the rules yield **0 direct / 1 partial / 287
+rejected**; the accepted pair is negative gold. This exposes a verifier limitation,
+not a validated relevance filter. The frozen subset is for evaluation, not tuning.
+
+The GPU endpoint is unavailable; new two-stage/PatentMatch embedding evaluation
+has not run. `evaluate_two_stage.py` defaults to instructed embedding when the
+service is restored. See [technical details and reproduction commands](docs/public_research.md)
+for metric definitions, provenance, cache compatibility and limitations.

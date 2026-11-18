@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "pipeline": "two-stage-candidates-v3",
+  "retriever": "bm25",
+  "verification_mode": "off",
+  "candidate_k": 20,
+  "top_k": 5,
+  "reports_sha256": {
+    "battery.md": "cc8c9f78ce3db969fd95687977684e6b3c217ae0217d8ef0166b675871783e85",
+    "security.md": "39b2b5e34e19a82f748e558d5c6bc89ef42204277564d04aa4b826a2348701b8",
+    "video.md": "5e52436e0910c38f6348a8b87e701184d806c25364b27c1a3160ad686ec3ac75"
+  },
+  "source_sha256": {
+    "metadata.json": "08c8fc2c8e85f4ad2e50ecf52b650f8069b60235d2f4b9122e94ff33de5faa55",
+    "patents.jsonl": "550d188b78ff0ed95b79a6718cdaad845508688a1162f205c4ad0022d67570f9"
+  },
+  "interpretation": "Deterministic unverified retrieval candidates; not legal or technical relevance judgments",
+  "known_false_positives": [
+    {
+      "report": "battery.md",
+      "patent_id": "US20160239743A1",
+      "passage_stage_rank": 4,
+      "matched_query_terms": [
+        "management"
+      ],
+      "assessment": "retrieval false positive",
+      "explanation": "Marine equipment maintenance passage matches only management; it does not support the battery thermal-management-during-charging query. This is a documented retrieval failure, not professionally verified evidence."
+    }
+  ]
+}

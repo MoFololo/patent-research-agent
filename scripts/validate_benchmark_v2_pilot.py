@@ -67,6 +67,9 @@ def validate(
         return result
 
     judgments = _read_jsonl(judgments_path)
+    audit_path = data_dir / "audit_judgments.jsonl"
+    if audit_path.exists():
+        judgments.extend(_read_jsonl(audit_path))
     known_patents = set(patent_ids)
     known_queries = set(query_ids)
     grades_by_query: dict[str, set[str]] = {
@@ -95,6 +98,9 @@ def validate(
         if query_id not in hard_negative_queries:
             raise ValueError(f"{query_id} needs an adjudicated hard negative")
     result["judgment_count"] = len(judgments)
+    result["reviewer_count"] = len(
+        {item["annotator_id"] for item in judgments}
+    )
     result["judgment_status"] = "complete"
     return result
 

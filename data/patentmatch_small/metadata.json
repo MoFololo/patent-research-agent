@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "dataset_name": "PatentMatch frozen small passage subset",
+  "contains_confidential_data": false,
+  "classification": "public",
+  "status": "imported",
+  "source_page": "https://hpi.de/en/database-group/projects/data-integration-projects/web-science/paar-patent-analysis-and-retrieval/patentmatch/",
+  "download_share": "https://my.hidrive.com/share/rwfam92omy",
+  "archive_name": "patentmatch_test_ultrabalanced.zip",
+  "archive_sha256": "267e85f2ebd306c3a52d0d2eb9640777a3855dd7e78b75978d0dda0109ab440a",
+  "member": "patentmatch_test_ultrabalanced.tsv",
+  "member_sha256": "9ea9d6397fe7a6bad5ca76dce3d92fb47583a3c97e3c6b363439426e9db73165",
+  "source_code_commit": "99d626a4aa7ef8ed1476dc5c0ee087ed1857bafc",
+  "source_version": "official ultra-balanced test distribution, pinned by archive bytes",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "license_evidence": "https://hpi.de/fileadmin/user_upload/fachgebiete/naumann/publications/PDFs/2021_risch_patentmatch.pdf",
+  "attribution": "Julian Risch, Nicolas Alder, Christoph Hewel and Ralf Krestel. PatentMatch (2021).",
+  "selection_rule": "sha256(application_id, exact claim text) ascending; one claim per application; exactly one label-1 and one label-0 distinct passage; first N; no ranking/verification consulted",
+  "query_count": 12,
+  "pair_count": 24,
+  "pairs_sha256": "086f2ed400d87cb8e19ff06626494d953dbc3137415c5a68a216e2c4b4a6b684",
+  "text_changes": "none relative to exported TSV fields",
+  "label_mapping": {
+    "1": "X positive",
+    "0": "A background negative"
+  },
+  "limitations": "Tiny selected test slice; exported text is already processed upstream; cross-query passages unjudged; not legal findings"
+}

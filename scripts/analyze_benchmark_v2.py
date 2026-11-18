@@ -68,6 +68,9 @@ def analyze(
 ) -> dict[str, Any]:
     queries = _read_jsonl(data_dir / "queries.jsonl")
     judgments = _read_jsonl(data_dir / "judgments.jsonl")
+    audit_path = data_dir / "audit_judgments.jsonl"
+    if audit_path.exists():
+        judgments.extend(_read_jsonl(audit_path))
     query_ids = [query["query_id"] for query in queries]
     query_by_id = {query["query_id"]: query for query in queries}
 
@@ -174,7 +177,7 @@ def analyze(
             {
                 reviewer: ratings
                 for reviewer, ratings in ratings_by_reviewer.items()
-                if reviewer != gold_annotator
+                if reviewer != "adjudicated"
             }
         ),
         "pairwise_system_comparisons": comparisons,

@@ -1,25 +1,29 @@
 # Patent Research Agent — Project Handoff
 
-**Last updated:** November 5, 2026 (America/New_York)
-**Current phase:** The remote embedding access layer, a 30-patent public
-retrieval seed set, graded relevance review, exact cosine retrieval, BM25
-baseline, fixed-constant RRF, and representation experiments are implemented
-and verified.
-Privacy filtering, local report generation, and the end-to-end agent are not
-yet implemented.
+**Last updated:** November 17, 2026 (America/New_York)
+**Current phase:** Semester MVP implemented: public/fictional query → local
+two-stage retrieval → exact candidate excerpts → JSON/Markdown → human judgment.
+Default BM25 is offline and `--verification-mode off` completely bypasses the
+verifier. Lexical verification remains experimental; all PatentMatch positives
+were rejected. No legal conclusions or expert validation are claimed.
+
+Run `python scripts/run_demo_cases.py` in `patent-agent-client` for three fixed
+queries (battery, video tracking, secure networks); each yields 20 patents and
+5 passages, without network or labels. Outputs use unique prefixes under
+`artifacts/`; an explicit `--output-prefix artifacts/my_final_demo` is supported.
+See [final project report](docs/final_project.md) and [README](README.md).
+
+The earlier infrastructure and dated experiment records below are retained as
+history; the current MVP scope and next step supersede earlier proposals.
 
 ## 1. Project Goal
 
-The project is intended to help research public patents and papers for a user's
-potentially confidential invention and eventually generate a patent research
-report.
+The current project retrieves candidate public patents and exact source passages
+from a local corpus. Confidential inventions must not be input. No automatic
+privacy filtering, external search or legal analysis is implemented. Metadata
+must explicitly declare non-confidential data; this is a declaration gate.
 
-The central safety requirement is that confidential invention details must not
-be disclosed to unapproved external services. Running one component locally is
-not sufficient by itself: remote GPU hosts, shared accounts, logs, storage,
-network requests, and research queries all need an explicit trust boundary.
-
-## 2. Confirmed Direction and Open Architecture Question
+## 2. Historical Long-Term Direction (outside current MVP)
 
 The following direction was communicated by Anudeep:
 
@@ -183,7 +187,8 @@ The 30-patent, 10-query result is not representative of a real patent library.
 All labels are title-and-abstract retrieval judgments, not legal prior-art
 determinations.
 
-Instructed title-plus-abstract embedding is the recommended default. It
+Instructed title-plus-abstract embedding is the historical semantic baseline;
+the course MVP defaults to offline BM25 with verification off. It
 improves both Recall and nDCG while preserving MRR. Fixed RRF demonstrates
 lexical/semantic complementarity but is not recommended as the default: it
 reduces instructed nDCG and MRR and promotes a q09 false positive to rank one.
@@ -195,8 +200,8 @@ The full methodology, per-query comparison, and cautions are in
 
 `docs/benchmark_v2.md` freezes a separate multidomain benchmark protocol. The
 tracked v2 directory now also contains a frozen 60-patent, 12-query pilot over
-six domains. The pilot has no judgments yet and does not claim model-quality
-results. Tooling supports ranking before
+six domains. The completed pilot has 177 primary judgments plus a partial blind audit;
+its results are diagnostic only. Tooling supports ranking before
 labels exist, blind union pooling over BM25/plain/instructed Top-10 results,
 hard-negative validation, query-level bootstrap confidence intervals, domain
 slices, win/loss/tie counts, failure types, and weighted inter-annotator
@@ -204,10 +209,13 @@ agreement. Tests pin the two v1 judgment files by SHA-256.
 
 The pilot has completed BM25, plain embedding, and instructed embedding
 rankings through the authorized SSH tunnel. Its blind union pool contains 177
-single-reviewer judgments, including one hard negative per query. The full
-diagnostic result is in `docs/benchmark_v2_pilot.md`. Because no second
-independent reviewer participated, the pilot has no agreement statistic and
-must not be treated as a formal model-selection benchmark.
+primary judgments, including one hard negative per query. A second blinded AI
+pass reviewed 48 pairs (27.1%): exact grade agreement was 75.0% and linearly
+weighted Cohen's kappa was 0.6484, with no highly-relevant versus not-relevant
+conflicts. All 21 grade or hard-negative disagreements were adjudicated. The
+agreement result is below the project's 0.70 expansion gate, and neither pass
+is an independent domain expert, so the pilot remains diagnostic rather than a
+formal model-selection benchmark. See `docs/benchmark_v2_pilot.md`.
 
 ## 5. Current Operational Status
 
@@ -218,8 +226,6 @@ will remain available.
 
 ## 6. Not Yet Implemented
 
-- Chunking of abstracts, descriptions, or claims
-- Persistent embedding storage
 - FAISS or another approximate vector index
 - Weighted or learned hybrid retrieval beyond fixed RRF
 - Exhaustive corpus-wide relevance judgments beyond the pooled results
@@ -227,29 +233,23 @@ will remain available.
 - ChatGPT or Claude research integration
 - Local generative model deployment
 - Local report synthesis
-- Citation validation
-- End-to-end patent report generation
+- External citation/status verification beyond supplied source-span validation
+- Generative patent analysis and report writing
 
 The current system can generate embeddings and rank a fixed local public
-corpus. It cannot yet perform open-ended patent research or write reports.
+corpus and write cited extractive reports. It cannot perform open-ended research
+or synthesize legal/technical analysis.
 
 ## 7. Recommended Next Milestone
 
-Expand retrieval coverage before committing to FAISS or a full RAG
-architecture.
+Complete the semester demonstration and project report using
+[docs/final_project.md](docs/final_project.md). Keep all existing benchmark,
+audit/adjudication and PatentMatch data/results frozen. Do not create more
+verifier labels or tune rules on the frozen test set.
 
-Suggested scope:
-
-1. Keep instructed queries and title-plus-abstract documents as the default.
-2. Populate benchmark v2 with 150–300 public patents and 25–40 queries across
-   4–6 domains, then conduct the system-blinded pooled review.
-3. Use the implemented confidence intervals, domain slices, and paired query
-   comparisons before tuning hybrid weights.
-4. Revisit fusion only after the larger evaluation is stable.
-
-Use exact search first. At this scale it is easier to inspect and debug than an
-approximate index. Add FAISS only after retrieval quality has been demonstrated
-and scale makes it useful.
+Future work: human review and professional data, complex verification, semantic
+rerankers, broader public sources, external search, privacy query filtering,
+local generation and generative legal analysis. None is required for this MVP.
 
 ## 8. Commands
 
@@ -304,5 +304,118 @@ curl http://127.0.0.1:8002/v1/models
   It is excluded through `.gitignore` and must not be included in patent-agent
   commits.
 - Generated Python and test caches are ignored.
-- Connection details, credentials, confidential documents, prompts, embeddings,
-  and reports must not be committed.
+- Connection details, credentials, confidential inputs, embedding vectors and
+  local reports/caches in `artifacts/` must not be committed. Reviewed public
+  examples in `examples/final_mvp/` are intentionally tracked.
+
+
+## 10. Public research loop completed — November 15, 2026
+
+Added section-aware normalization/chunking, exact source-span evidence,
+BM25/embedding chunk retrieval with a per-patent cap, persistent content-hash
+embedding cache, and extractive JSON/Markdown reports. CLI and design details:
+[public research documentation](docs/public_research.md); runnable command is in
+[README](README.md#two-stage-public-research).
+
+Verification in the existing `patent-agent-client` Conda environment:
+
+- Full unit suite: **51 tests passed**, including 7 new research tests.
+- Offline CLI on all **60 pilot patents**, **126 chunks**, **5 evidence records**.
+- Both generated files (`artifacts/public_research.json` and `.md`) checked:
+  all 5 patent IDs, titles, source links, sections and exact excerpts match source
+  records; offsets reproduce the excerpts.
+- SHA-256 comparison: all **32 pre-existing data/artifact files unchanged**, including
+  primary judgments, blind audit judgments, adjudications and saved metrics.
+- `git diff --check` passed. No benchmark labels regenerated; no commit created.
+
+System default Python lacks NumPy; use the existing Conda environment. Embedding
+integration/cache tests use a fake client; no GPU service or third-party service
+was called in this milestone. Live GPU integration was not revalidated.
+
+Reports/caches stay in ignored artifacts. Existing report paths are refused;
+use new filenames for another run. Metadata declarations are trusted rather than
+semantic confidentiality detection. Current evidence is title/abstract only,
+BM25 tokenization is English-only, and fixed character windows can split words.
+Cache is single-writer and cannot detect changed model weights under an unchanged
+model name. Results are candidates, never prior-art, validity or infringement
+conclusions. Existing uncommitted benchmark work was preserved.
+
+
+## 11. Two-stage retrieval and verification — November 16, 2026
+
+Stage one ranks full title+abstract patents (Top-20 default). Stage two ranks
+only candidate abstract/claims/description chunks. `EvidenceVerifier` sees query
+and raw excerpt, not retrieval scores or labels. Reports record both stage
+ranks/scores and source spans; rejected diagnostics stay in JSON and never fill
+Evidence. Top-K is a maximum, with one accepted passage per patent by default.
+Old single-stage caches fail configuration checks; use `two_stage_embeddings.json`.
+
+New modules: `staged_retrieval.py`, `verification.py`, `patentmatch.py`,
+`research_evaluation.py`. Updated research pipeline/CLI. Added
+`import_patentmatch_subset.py`, `evaluate_two_stage.py`, two new test files and
+`data/patentmatch_small/` (12 claims, 24 pairs, about 74 KB including original rows).
+The external source ZIP (1,646,064 bytes) is pinned by SHA-256 and not committed.
+Source/version/license/selection/provenance are in the subset metadata and README.
+
+Acceptance:
+
+- **65 tests pass** in `patent-agent-client`; new tests forbid HTTP.
+- Battery/charging query returns `insufficient_evidence`, without unrelated titles.
+- Video object-tracking query returns **4** accepted candidates instead of padding
+  to 5; exact excerpts, IDs, URLs and source offsets are checked against pilot data.
+- Pilot patent metrics (Recall@5 / nDCG@5 / MRR): **0.8150 / 0.8927 / 1.0000**
+  for historical instructed-embedding ranks; **0.6463 / 0.6715 / 0.7986** for the
+  current offline BM25 run. Primary reviewer labels remain the explicit gold;
+  audit judgments and adjudications are retained separately.
+- PatentMatch BM25 passage metrics: **0.9167 / 0.7207 / 0.6599** before filtering;
+  **0 / 0 / 0** after filtering. All 24 passages are ranked per query, not just
+  the two labeled choices. Cross-query passages are unjudged, treated as zero.
+- Rule counts: pilot **0 direct / 14 partial / 256 rejected**; external
+  **0 / 1 / 287** across all 288 pairs, **0 / 1 / 59** in raw Top-5. The accepted
+  external pair is negative gold. The rules are not a validated semantic verifier.
+
+GPU endpoint `127.0.0.1:8002` refused connection outside the sandbox as well.
+No live two-stage embedding or external passage embedding metrics are claimed;
+the primary patent baseline reuses existing ranks, with explicit provenance and
+legacy source-hash limitations. Download/import of PatentMatch is complete.
+
+Run commands and full limitations: [docs/public_research.md](docs/public_research.md).
+New output: `artifacts/two_stage_evaluation.json`, `two_stage_research.{json,md}`,
+`two_stage_video_research.{json,md}`. Existing benchmark labels, audit/adjudication
+records and metric artifacts were not rewritten. No Git commit created.
+
+
+## 12. Final semester MVP — November 17, 2026
+
+Schema 3 introduces `candidate_passages`, `report_status`, `verification_mode`,
+limitations and deterministic input hashes. Legacy `evidence`/`status` aliases
+remain for compatibility and do not imply verification. Candidate terms are
+exact normalized lexical intersections, never generated semantic explanations.
+Markdown lists stage-one patents and selected body passages with exact source
+spans, both ranks/scores, public URLs and explicit verification status.
+
+- Default off never constructs/calls a verifier, even if one is injected.
+- Optional lexical retains all original rules and insufficient-evidence behavior;
+  every heuristic status is flagged experimental, without professional review.
+- Historical evaluation now explicitly opts into lexical to retain its meaning.
+- Full suite: **73 tests passed**. Three offline demos: **20 patents / 5 passages each**.
+- Tracked public Markdown examples: `examples/final_mvp/{battery,video,security}.md`;
+  full JSON diagnostics remain reproducible ignored artifacts.
+- Existing data/artifacts were hash-checked unchanged; no labels or metrics regenerated.
+- No live GPU evaluation, external search, cloud call, new labels or Git commit.
+
+The demo/test commands are in the README and final report. A deterministic test
+requires the tracked examples to match the current pipeline exactly.
+
+
+## 13. Course delivery freeze
+
+The tracked [examples](examples/final_mvp/README.md) include battery, video and
+security Markdown reports plus a SHA-256 manifest. Reports use repository-relative
+dataset identifiers, not personal checkout paths. The battery rank-4 marine
+maintenance result (US20160239743A1) matches only `management` and is explicitly
+recorded as a retrieval false positive in the manifest and final report.
+PatentMatch's rejection of all positives remains documented; lexical verification
+is experimental and off by default. Local `artifacts/` remain reproducible,
+untracked outputs. No new retrieval, model, verifier or annotation work is part
+of this freeze.

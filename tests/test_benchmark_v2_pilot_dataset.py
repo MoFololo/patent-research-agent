@@ -61,7 +61,7 @@ class BenchmarkV2PilotDatasetTest(unittest.TestCase):
     def test_queries_were_frozen_before_rankings(self) -> None:
         self.assertEqual(
             self.metadata["benchmark_status"],
-            "pilot_single_reviewer_complete",
+            "pilot_partial_second_review_complete",
         )
         self.assertEqual(
             self.metadata["selection_method"],
@@ -93,9 +93,11 @@ class BenchmarkV2PilotDatasetTest(unittest.TestCase):
         result = validate(DATA_DIR)
         self.assertEqual(result["patent_count"], 60)
         self.assertEqual(result["query_count"], 12)
+        self.assertEqual(result["judgment_count"], 225)
+        self.assertEqual(result["reviewer_count"], 2)
         self.assertEqual(result["judgment_status"], "complete")
 
-    def test_single_reviewer_judgments_cover_the_blind_pool(self) -> None:
+    def test_primary_judgments_cover_the_blind_pool(self) -> None:
         judgments = _read_jsonl(DATA_DIR / "judgments.jsonl")
         self.assertEqual(len(judgments), 177)
         self.assertEqual(
@@ -113,6 +115,49 @@ class BenchmarkV2PilotDatasetTest(unittest.TestCase):
             ),
         )
         self.assertEqual(sum(item["hard_negative"] for item in judgments), 12)
+
+    def test_blind_audit_covers_four_pairs_per_query(self) -> None:
+        judgments = _read_jsonl(DATA_DIR / "audit_judgments.jsonl")
+        self.assertEqual(len(judgments), 48)
+        self.assertEqual(
+            {item["annotator_id"] for item in judgments},
+            {"reviewer-ai-audit-2"},
+        )
+        self.assertEqual(
+            Counter(item["query_id"] for item in judgments),
+            Counter({f"p{index:02d}": 4 for index in range(1, 13)}),
+        )
+
+    def test_audit_adjudications_cover_every_disagreement(self) -> None:
+        primary = {
+            (item["query_id"], item["patent_id"]): item
+            for item in _read_jsonl(DATA_DIR / "judgments.jsonl")
+        }
+        audit = {
+            (item["query_id"], item["patent_id"]): item
+            for item in _read_jsonl(DATA_DIR / "audit_judgments.jsonl")
+        }
+        adjudications = {
+            (item["query_id"], item["patent_id"]): item
+            for item in _read_jsonl(DATA_DIR / "audit_adjudications.jsonl")
+        }
+        disagreements = {
+            pair
+            for pair, audit_item in audit.items()
+            if (
+                primary[pair]["grade"],
+                primary[pair]["hard_negative"],
+            )
+            != (audit_item["grade"], audit_item["hard_negative"])
+        }
+        self.assertEqual(len(disagreements), 21)
+        self.assertEqual(set(adjudications), disagreements)
+        self.assertTrue(
+            all(
+                not item["hard_negative"] or item["grade"] == "not_relevant"
+                for item in adjudications.values()
+            )
+        )
 
 
 if __name__ == "__main__":

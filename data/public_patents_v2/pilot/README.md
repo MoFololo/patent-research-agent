@@ -28,8 +28,11 @@ conda run -n patent-agent-client \
   python scripts/validate_benchmark_v2_pilot.py
 ```
 
-The three-system pool contains 177 judged pairs: 31 highly relevant, 37
+The three-system pool contains 177 primary judgments: 31 highly relevant, 37
 partially relevant, and 109 not relevant, including one hard negative per
-query. A single AI pilot reviewer produced these labels, so they validate the
-workflow but cannot support inter-annotator or model-selection claims. Results
-and confidence intervals are documented in `docs/benchmark_v2_pilot.md`.
+query. A second blinded AI pass reviewed 48 pairs (27.1%). Exact grade
+agreement was 75.0% and linearly weighted Cohen's kappa was 0.6484. The audit
+is diagnostic because neither reviewer is an independent domain expert. The
+primary judgments, audit judgments, and conflict adjudications are retained
+separately. Results and limits are documented in
+`docs/benchmark_v2_pilot.md`.

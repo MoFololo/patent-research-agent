@@ -10,8 +10,9 @@ The first pilot corpus is frozen under `data/public_patents_v2/pilot`: 60
 patents, 12 pre-ranking queries, and six domains. It validates the mechanics,
 not model quality. Its keyword-assisted corpus selection deliberately favors
 small relevant clusters and therefore cannot support general performance
-claims. Its single-reviewer pool is now complete; see
-`docs/benchmark_v2_pilot.md`.
+claims. Its primary pool and 27.1% partial blind audit are complete; see
+`docs/benchmark_v2_pilot.md`. The audit's weighted kappa of 0.6484 is below the
+project's 0.70 expansion gate, so the formal corpus expansion is deferred.
 
 The completed v2 target is 150–300 public patents and 25–40 queries across
 4–6 technical domains. A practical initial allocation is 30 patents and 5–7
