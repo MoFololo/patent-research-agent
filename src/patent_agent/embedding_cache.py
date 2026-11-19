@@ -8,11 +8,19 @@ import os
 import tempfile
 from pathlib import Path
 
-from patent_agent.embedding_client import EmbeddingClient
+from patent_agent.embedding_client import EmbeddingClient, EmbeddingClientError
+from patent_agent.errors import CacheError
 
 
 def cached_embeddings(client: EmbeddingClient, texts: list[str], path: Path,
                       generation_config: dict, *, batch_size: int = 16) -> list[list[float]]:
+    try:
+        return _cached_embeddings(client, texts, path, generation_config, batch_size=batch_size)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise CacheError(str(exc)) from exc
+
+
+def _cached_embeddings(client, texts, path, generation_config, *, batch_size):
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
     config = {"schema_version": 1, "model": client.model,
@@ -36,12 +44,15 @@ def cached_embeddings(client: EmbeddingClient, texts: list[str], path: Path,
     items = list(missing.items())
     for start in range(0, len(items), batch_size):
         batch = items[start:start + batch_size]
-        vectors = client.embed_many([text for _, text in batch])
-        if len(vectors) != len(batch):
-            raise ValueError("Embedding batch size mismatch")
-        for (key, _), vector in zip(batch, vectors, strict=True):
-            validate(vector)
-            entries[key] = vector
+        try:
+            vectors = client.embed_many([text for _, text in batch])
+            if not isinstance(vectors, list) or len(vectors) != len(batch):
+                raise EmbeddingClientError("Embedding batch size mismatch")
+            for (key, _), vector in zip(batch, vectors, strict=True):
+                validate(vector)
+                entries[key] = vector
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise EmbeddingClientError("Invalid embedding service response") from exc
     if missing:
         path.parent.mkdir(parents=True, exist_ok=True)
         # Atomic replacement prevents interrupted writes from corrupting the cache.

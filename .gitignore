@@ -31,3 +31,11 @@ data/private/
 # Unrelated research project currently stored in this directory.
 # It is intentionally excluded from the patent-agent repository.
 finite-lifespan-nn/
+
+# Python packaging outputs
+build/
+dist/
+*.egg-info/
+
+# Frontend package-manager cache
+.pnpm-store/

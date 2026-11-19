@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "patent-research-agent"
+version = "0.1.0"
+description = "Offline two-stage public patent candidate research MVP"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0,<3"]
+
+[project.scripts]
+patent-research = "patent_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["patent_agent*"]
+
+[tool.setuptools]
+include-package-data = false
+
+[project.optional-dependencies]
+web = ["fastapi==0.115.14", "uvicorn==0.34.3", "httpx==0.28.1", "pydantic>=2.9,<3"]

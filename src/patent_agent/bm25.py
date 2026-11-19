@@ -52,7 +52,7 @@ def bm25_top_k(
     average_length = sum(document_lengths) / len(document_lengths)
     term_frequencies = [Counter(tokens) for tokens in tokenized_documents]
 
-    query_terms = set(tokenize(query))
+    query_terms = list(dict.fromkeys(tokenize(query)))
     document_frequency = {
         term: sum(term in frequencies for frequencies in term_frequencies)
         for term in query_terms

@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+from patent_agent.errors import DatasetError
 
 SECTIONS = ("title", "abstract", "claims", "description")
 NORMALIZATION_VERSION = "whitespace-v1"
@@ -62,6 +63,13 @@ def normalize_with_spans(raw: str) -> tuple[str, list[tuple[int, int]]]:
 
 
 def load_public_documents(data_dir: Path) -> list[PatentDocument]:
+    try:
+        return _load_public_documents(data_dir)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise DatasetError(str(exc)) from exc
+
+
+def _load_public_documents(data_dir: Path) -> list[PatentDocument]:
     metadata = json.loads((data_dir / "metadata.json").read_text(encoding="utf-8"))
     if metadata.get("contains_confidential_data") is not False:
         raise ValueError("Dataset must explicitly declare contains_confidential_data=false")
