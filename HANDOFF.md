@@ -419,3 +419,34 @@ PatentMatch's rejection of all positives remains documented; lexical verificatio
 is experimental and off by default. Local `artifacts/` remain reproducible,
 untracked outputs. No new retrieval, model, verifier or annotation work is part
 of this freeze.
+
+
+## 14. Installation and reliability preparation
+
+The current suite has 86 offline tests (73 previous plus 13 delivery tests).
+`pyproject.toml` installs `patent-research research` and `patent-research demo`;
+old scripts share that implementation and `research.render_markdown` remains an
+alias to the new renderer. JSON schema 3 and tracked examples are unchanged.
+Reports are prepared in memory and published without overwrite via same-directory
+temporary files/hard links, with batch rollback for handled failures. Caches are
+not rolled back. Error categories and stable exit codes are documented in README.
+BM25 query-token iteration is now ordered; two subprocess hash seeds produce
+byte-identical JSON/Markdown. No ranking-statistics reuse was introduced.
+
+A fully independent temporary venv (no system site-packages) now passes installed
+CLI help, three demos, single-query generation, overwrite refusal, new-prefix
+retry and missing-data classification outside the source directory. Dependencies
+were fetched from PyPI after a sandbox DNS failure, then installed from local
+wheels. Python 3.12.15 / NumPy 2.5.5 on macOS arm64 were checked for venv provenance;
+no old site-packages/source imports were used, and runtime network operations
+were blocked. Existing Conda/global packages were not modified.
+
+OutputError now carries a default-false cleanup_incomplete flag. Failed rollback
+propagates it to the CLI's fixed warning to inspect the output directory before
+retrying, retaining output category/exit 4 without exposing exception details.
+Fault injection verifies the flag, residual file, old-file/cache protection and
+safe retry. No crash recovery or recovery after lost cleanup permissions is promised.
+Old script commands remain compatible from the repository root; elsewhere supply
+--data-dir, with outputs/cache confined to the current directory's artifacts/.
+Source data, labels, historical artifacts and tracked examples remain untouched.
+Installation, web workbench, and documentation changes are grouped into separate commits.

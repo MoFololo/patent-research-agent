@@ -17,14 +17,150 @@ reviewable without relying on ignored local artifacts. The battery report retain
 its rank-4 marine-maintenance false positive (only `management` matches), recorded
 in the example manifest and final report; candidate counts are not accuracy claims.
 
+## Start the app and open the UI (macOS / Linux)
+
+Prerequisites: **Python 3.11+, Node.js 22.12+, and pnpm**. Start each command block
+from the repository root (the folder containing this README). Installing
+dependencies requires internet access or a populated package cache.
+
+**1. First-time setup: install dependencies and build the UI.**
+
 ```bash
-conda activate patent-agent-client
-python scripts/run_demo_cases.py
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[web]'
+cd frontend
+pnpm install --frozen-lockfile
+pnpm build
+cd ..
 ```
 
-This generates three fixed public-query reports under unique names in `artifacts/`,
-without network, GPU, models or benchmark labels. To choose names, append
-`--output-prefix artifacts/my_final_demo`; existing files are refused.
+**2. Start the app: run these commands each time.**
+
+```bash
+source .venv/bin/activate
+python -m uvicorn patent_agent.web:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+**3. Open the UI: keep the terminal running and visit [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.**
+One server provides both the UI and backend. Enter a public or fictional query,
+confirm the public-content acknowledgement, and submit to view patent candidates,
+source excerpts, and downloadable reports.
+
+- **Stop:** press `Ctrl+C` in the server terminal. Repeat steps 2–3 to start again.
+- **Page unavailable:** check that the server is running. For a 404, run
+  `pnpm build` inside `frontend`, then restart the server from the repository root.
+  Also rebuild and restart after frontend code changes.
+- **Save results:** download reports before restarting; runs are temporary.
+  Research uses local BM25 and needs no GPU or model service.
+
+See the [web workbench guide](docs/web_workbench.md) for details, or use the CLI below.
+
+## Install and run the offline MVP
+
+From the cloned repository root, use Python 3.11 or newer (tested with 3.12):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+patent-research --help
+patent-research demo --output-prefix artifacts/my_demo
+patent-research research \
+  --query "battery thermal management during charging" \
+  --data-dir data/public_patents_v2/pilot \
+  --retriever bm25 --verification-mode off \
+  --json-output artifacts/my_query.json \
+  --markdown-output artifacts/my_query.md
+```
+
+Dependency installation may need a package index or pre-cached wheels. Once
+installed, BM25 and all three demonstrations require **no network, GPU or model
+service**. The only runtime dependency is NumPy. Existing Conda users can activate
+`patent-agent-client` and install with `python -m pip install .` instead.
+
+Run commands from the clone root: data defaults to `data/public_patents_v2/pilot`,
+and outputs/cache must be distinct files inside the current directory's
+`artifacts/`. The wheel contains Python code, not the public data or examples.
+Outside the clone, supply `--data-dir` pointing to the public dataset; missing
+metadata or patent records produces a dataset error. Do not enter confidential
+queries. The fixed demo uses BM25 with verification off and does not read labels.
+
+A demo writes six files: JSON and Markdown for battery, video and security. Each
+has 20 patent candidates and 5 unverified passages on this pilot; these are not
+five validated pieces of evidence. Omit `--output-prefix` for a fresh random
+prefix, or use `artifacts/my_demo_retry` on a second run. Existing paths are
+always refused. The original script commands remain compatible when run from
+**the repository root**; Python imports remain compatible too. Unlike older
+script versions, neither wrapper anchors default paths to its source location.
+When invoking either script from another directory, explicitly pass `--data-dir`;
+output and cache paths still must be inside that working directory's `artifacts/`.
+The installed wheel contains program code, not demo data. For example, from the
+repository root:
+
+```bash
+python scripts/run_demo_cases.py --output-prefix artifacts/legacy_demo
+python scripts/run_public_research.py --query "battery thermal management during charging" \
+  --json-output artifacts/legacy_query.json --markdown-output artifacts/legacy_query.md
+python -m unittest discover -s tests -v
+```
+
+### Output reliability and errors
+
+All report strings are generated in memory before writing. Complete same-directory
+temporary files are published using hard links that fail if the destination
+already exists, including a race after preflight. A single report pair or all six
+demo files form one rollback batch: handled write failures remove this call's
+files and temporary files, preserve existing/concurrently created files, and
+leave reusable embedding caches intact. New output names permit retry. If rollback
+cleanup itself fails, exit code 4 includes the fixed warning: "output may be
+incomplete; inspect the output directory before retrying". This does not expose
+the underlying exception or private paths and does not promise automatic recovery.
+
+Files become visible individually, not as one filesystem transaction. Hard-link
+support is required. Power loss/SIGKILL, hostile directory replacement or loss of
+cleanup permissions cannot guarantee rollback; inspect the output directory in
+those cases. This is not crash-recovery journaling. Cache access remains
+single-writer. CLI errors omit exception bodies, private paths, query text,
+source excerpts and vectors.
+
+| Exit | Category | Action |
+| ---: | --- | --- |
+| 0 | success | Inspect unverified candidates and their sources. |
+| 1 | internal | Unexpected failure; retry with new output names or report the category. |
+| 2 | configuration | Check arguments and `--help`. |
+| 3 | dataset | Check public JSON/JSONL files or supply `--data-dir`. |
+| 4 | output | Choose unused names/prefix inside `artifacts/`; check permissions. |
+| 5 | cache | Supply a new `--cache` path; preserve the existing cache. |
+| 6 | embedding | Check the loopback service or SSH tunnel; BM25 is independent. |
+
+Embedding is optional: select `--retriever embedding` with an authorized local
+service/tunnel and a compatible `--cache`. No silent fallback or automatic cache
+deletion occurs. Lexical verification is also optional and experimental.
+
+### Delivery validation
+
+Current offline regression: **86 tests passed**, including 13 reliability tests.
+Independent subprocesses with `PYTHONHASHSEED=1` and `98765` produce byte-identical
+JSON and Markdown for all three cases. BM25 deduplicates query tokens in their
+original order; score ties retain original document order. This guarantee covers
+the same inputs/runtime, not arbitrary Python/NumPy/platform versions.
+
+A fully independent temporary venv (without `--system-site-packages`) was verified
+on macOS arm64 with Python 3.12.15 and NumPy 2.5.5. Python environment variables
+were cleared; installation/provenance checks used isolated Python mode (`-I`).
+`sys.executable` and `sys.prefix` identified the temporary venv, and NumPy and
+`patent_agent` loaded from its site-packages, not the checkout or old environment.
+As usual for venv, the base interpreter supplies the standard library.
+
+The first sandboxed build could not resolve the package source. An authorized
+retry fetched the declared build/runtime dependencies from PyPI, built the wheel,
+and installed from local wheels with `--no-index`. Installed CLI help, three
+demos, a single query, overwrite refusal, new-prefix retry and missing-data
+classification passed outside the source directory, using explicit public data.
+A network-denial audit hook was verified active during those runtime checks.
+No global/Conda packages were changed; no models or GPU services were used.
+This validates this platform/runtime, not every supported OS or dependency version.
 
 ## Optional Embedding Architecture
 
@@ -202,6 +338,7 @@ must not be treated as representative of a real patent collection.
 ## Repository Layout
 
 ```text
+pyproject.toml
 environment.yml
 scripts/
   run_public_research.py
@@ -222,6 +359,11 @@ data/patentmatch_small/
   pairs.jsonl
 src/patent_agent/
   bm25.py
+  cli.py
+  errors.py
+  output.py
+  reporting.py
+  report_types.py
   documents.py
   embedding_cache.py
   embedding_client.py
@@ -233,6 +375,7 @@ src/patent_agent/
   staged_retrieval.py
   verification.py
 tests/
+  test_delivery_reliability.py
   test_final_mvp.py
   test_two_stage_research.py
   test_patentmatch_evaluation.py
@@ -311,7 +454,7 @@ python scripts/evaluate_two_stage.py --retriever bm25 \
 python -m unittest discover -s tests -v
 ```
 
-**73 tests passed (November 17 MVP acceptance).** Historical results: On 12 pilot queries, the primary instructed embedding
+**86 tests passed (current delivery regression).** Historical results: On 12 pilot queries, the primary instructed embedding
 baseline (reused frozen patent rankings) scores Recall@5 **0.8150**, nDCG@5
 **0.8927**, MRR **1.0000**. The new offline BM25 patent run scores **0.6463 /
 0.6715 / 0.7986**. Original benchmark metrics/labels are untouched.

@@ -165,7 +165,7 @@ python scripts/run_public_research.py \
 Embedding 模式将 bm25 换成 embedding，并增加 `--cache artifacts/two_stage_embeddings.json`，
 需已授权的本地服务/隧道。旧配置缓存被拒绝时选择新缓存文件，不删除已有实验缓存。
 
-完整套件 **73 tests passed**（原 65 项加 8 项 MVP 验收）。原 verifier 特定测试显式 opt-in。
+完整套件 **86 tests passed**（原 65 项、8 项 MVP 验收和 13 项安装交付可靠性测试）。原 verifier 特定测试显式 opt-in。
 新增验收阻止 socket/HTTP、EmbeddingClient 和 verifier，且禁止演示读取数据目录中除
 metadata.json/patents.jsonl 外的任何文件；检查三个案例、确定性、覆盖保护、精确 source span、
 JSON/Markdown 一致、CLI 默认、服务错误、隐私声明及无词项重合解释。
@@ -187,3 +187,14 @@ Embedding 缓存单写者，模型同名换权重可能无法检测；本阶段�
 外部搜索、隐私查询过滤与披露审批、本地生成模型和生成式分析。
 生成式法律分析与专业判断仍是未来研究范围，不能以当前 MVP 声称完成。
 本阶段不新增 verifier 数据集、不训练或调参、不继续收集专业标注、不做自动隐私改写。
+
+
+## 安装交付补充
+
+统一 CLI、安装步骤、错误分类及退出码见 [README](../README.md#install-and-run-the-offline-mvp)。
+旧脚本和 Python 导入保持兼容；报告 schema/正文不变。BM25 使用稳定查询词项顺序，
+两个不同 PYTHONHASHSEED 的独立进程生成三组字节一致报告。
+同目录临时文件与不覆盖发布支持普通失败回滚；不承诺断电或 SIGKILL 后自动恢复。
+独立 venv（不继承系统 site-packages）安装已验证：构建依赖与 NumPy 从正常包源获取后，
+使用本地 wheel 安装；源码目录外的 CLI 验收禁止运行时网络。验证范围为 macOS arm64、
+Python 3.12.15、NumPy 2.5.5，不代表所有平台。

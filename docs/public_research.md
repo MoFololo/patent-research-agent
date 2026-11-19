@@ -225,7 +225,22 @@ reused historical ranking data. PatentMatch download/import itself is complete.
 
 Outputs are `artifacts/two_stage_evaluation.json`, the empty battery report, and
 `artifacts/two_stage_video_research.{json,md}` (4 candidates). Existing benchmark
-metrics and reviews were not regenerated or overwritten. Current acceptance: 73 tests pass;
+metrics and reviews were not regenerated or overwritten. Current acceptance: 86 tests pass;
 three offline demos each return 20 patent candidates and 5 unverified passages.
 Next: complete the final demonstration and project report. More verification,
 professional annotation and live embedding evaluation remain future work.
+
+
+## Installed CLI and output transaction
+
+See [installation and error codes](../README.md#install-and-run-the-offline-mvp).
+`patent-research research` / `patent-research demo` share implementation with the
+legacy scripts. Defaults are relative to the working directory; reports/cache
+stay inside its `artifacts/`. The wheel does not bundle data. Explicit `--data-dir`
+is required when the default public corpus is absent.
+
+Report pairs and demo batches are fully rendered before any write, then published
+from complete temporary files without overwrite. Handled failures roll back only
+owned reports; caches survive. This is not a crash-atomic multi-file transaction.
+Markdown rendering lives in `reporting.py`, re-exported by `research.py`.
+BM25 keeps first-occurrence token order and existing document-order tie breaks.
