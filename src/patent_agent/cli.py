@@ -51,6 +51,10 @@ def run_demos(*, data_dir: Path, output_prefix: Path) -> list[dict]:
 def _parser() -> argparse.ArgumentParser:
     parser = SafeParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    online = sub.add_parser("online", help="Search Europe PMC MED papers and PAT patents (public queries only)")
+    online.add_argument("--query", required=True)
+    online.add_argument("--public-query", action="store_true", required=True,
+                        help="Confirm sending this public query to Europe PMC")
     research = sub.add_parser("research", help="Generate a public candidate report")
     demo = sub.add_parser("demo", help="Run three offline public queries")
     for child in (research, demo):
@@ -98,7 +102,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
-        if args.command == "research":
+        if args.command == "online":
+            from patent_agent.online import run_online
+            result = run_online(query=args.query, public_query=args.public_query)
+            print(json.dumps({"run_id": result["run_id"], "documents": len(result["documents"]),
+                              "evidence": len(result["evidence"]), "generation": result["generation"],
+                              "sources": [{"source": s["source"], "status": s["status"]} for s in result["searches"]]}))
+        elif args.command == "research":
             _research(args)
         else:
             summary = run_demos(data_dir=args.data_dir, output_prefix=args.output_prefix)

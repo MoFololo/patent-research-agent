@@ -1,7 +1,7 @@
-"""Loopback-only, ephemeral web adapter for the unchanged offline pipeline.
+"""Loopback workbench: unchanged offline research plus opt-in public online jobs.
 
-No report files, query logs, embedding clients, labels or evaluation artifacts.
-Run one Uvicorn worker; jobs belong to this process and disappear on restart.
+One worker; job lookup is ephemeral, while online material/report snapshots persist.
+No query, document, prompt or credential logging.
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from patent_agent.documents import load_public_documents
 from patent_agent.errors import DatasetError
 from patent_agent.research import run_research
 from patent_agent.reporting import render_markdown
+from patent_agent.online import run_online, render_online
 
 
 class ResearchInput(BaseModel):
@@ -52,7 +53,7 @@ class ResearchInput(BaseModel):
 class JobStatus(BaseModel):
     id: str
     state: Literal["queued", "running", "complete", "failed"]
-    stage: Literal["queued", "retrieval", "report", "complete", "failed"]
+    stage: Literal["queued", "search", "fetch", "retrieval", "generation", "report", "complete", "failed"]
     elapsed_seconds: float
     error: str | None
     candidate_count: int | None
@@ -64,6 +65,7 @@ class Job:
     id: str
     query: str
     created: float
+    mode: str = "offline"
     state: str = "queued"
     stage: str = "queued"
     ended: float | None = None
@@ -121,18 +123,24 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
         return JobStatus(id=job.id, state=job.state, stage=job.stage,
                          elapsed_seconds=round((job.ended or time.monotonic()) - job.created, 2),
                          error=job.error,
-                         candidate_count=len(job.report["patent_candidates"]) if job.report else None,
-                         passage_count=len(job.report["candidate_passages"]) if job.report else None)
+                         candidate_count=len(job.report.get("documents", job.report.get("patent_candidates", []))) if job.report else None,
+                         passage_count=len(job.report.get("evidence", job.report.get("candidate_passages", []))) if job.report else None)
 
     def execute(job):
         with lock:
             job.state, job.stage = "running", "retrieval"
         try:
-            report = run_research(query=job.query, data_dir=data, retriever="bm25",
-                                  verification_mode="off", candidate_k=20, top_k=5)
+            if job.mode == "online":
+                def progress(stage):
+                    with lock:
+                        job.stage = stage
+                report = run_online(query=job.query, public_query=True, progress=progress)
+            else:
+                report = run_research(query=job.query, data_dir=data, retriever="bm25",
+                                      verification_mode="off", candidate_k=20, top_k=5)
             with lock:
                 job.stage = "report"
-            markdown = render_markdown(report)
+            markdown = render_online(report) if job.mode == "online" else render_markdown(report)
             with lock:
                 job.report, job.markdown = report, markdown
                 job.state, job.stage = "complete", "complete"
@@ -160,12 +168,11 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
         return {"status": "ready", "document_count": count, "retriever": "bm25",
                 "verification_mode": "off", "processing": "local", "persistent_sessions": False}
 
-    @app.post("/api/research", response_model=JobStatus, status_code=202)
-    def research(payload: ResearchInput):
+    def submit(payload: ResearchInput, mode: str):
         with lock:
             key = str(payload.request_id)
             if key in jobs:
-                if jobs[key].query != payload.query:
+                if jobs[key].query != payload.query or jobs[key].mode != mode:
                     raise HTTPException(409, "Request ID already belongs to another query.")
                 return status(jobs[key])
             if sum(j.state in ("queued", "running") for j in jobs.values()) >= 4:
@@ -173,10 +180,18 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
             if len(jobs) >= 32:
                 oldest = next(k for k, j in jobs.items() if j.state in ("complete", "failed"))
                 del jobs[oldest]
-            job = Job(key, payload.query, time.monotonic())
+            job = Job(key, payload.query, time.monotonic(), mode=mode)
             jobs[key] = job
             executor.submit(execute, job)
             return status(job)
+
+    @app.post("/api/research", response_model=JobStatus, status_code=202)
+    def research(payload: ResearchInput):
+        return submit(payload, "offline")
+
+    @app.post("/api/online", response_model=JobStatus, status_code=202)
+    def online_research(payload: ResearchInput):
+        return submit(payload, "online")
 
     @app.get("/api/research/{job_id}/status", response_model=JobStatus)
     def job_status(job_id: UUID):
@@ -200,6 +215,8 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
             job = get_job(job_id)
             if job.state != "complete":
                 raise HTTPException(409, "Candidates are available after successful completion.")
+            if job.mode == "online":
+                return {"documents": job.report["documents"], "evidence": job.report["evidence"]}
             return {"patent_candidates": job.report["patent_candidates"],
                     "candidate_passages": job.report["candidate_passages"]}
 
