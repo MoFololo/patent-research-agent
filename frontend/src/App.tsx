@@ -7,6 +7,7 @@ import { ResearchHome } from "./components/ResearchHome";
 import { ErrorBox, Progress } from "./components/Feedback";
 import { CandidateExplorer } from "./components/CandidateExplorer";
 import { ReportViewer } from "./components/ReportViewer";
+import { OnlineResearch } from "./components/OnlineResearch";
 import { About } from "./components/About";
 function initialRun() {
   const id = location.hash.slice(1);
@@ -17,7 +18,7 @@ function initialRun() {
     : null;
 }
 export default function App() {
-  const [page, setPage] = useState<"research" | "about">("research");
+  const [page, setPage] = useState<"research" | "about" | "online">("research");
   const [runId, setRunId] = useState<string | null>(initialRun);
   const [tab, setTab] = useState<"candidates" | "report">("candidates");
   const [initialQuery, setInitialQuery] = useState("");
@@ -111,11 +112,12 @@ export default function App() {
             >
               About
             </button>
+            <button className={page === "online" ? "current" : ""} onClick={() => setPage("online")}>Online research</button>
           </nav>
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        {page === "about" ? (
+        {page === "online" ? <OnlineResearch /> : page === "about" ? (
           <About />
         ) : !runId ? (
           <ResearchHome

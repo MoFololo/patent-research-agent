@@ -886,3 +886,12 @@ summary {
     grid-template-columns: 100px minmax(0, 1fr);
   }
 }
+
+.online-research { padding: 1.5rem; max-width: 1000px; margin: 1.5rem auto; overflow-wrap: anywhere; }
+.online-research form { display: grid; gap: 1rem; margin: 1.5rem 0; }
+.online-research textarea { min-height: 110px; padding: .75rem; border: 1px solid #aaa; width: 100%; }
+.online-research button { border: 1px solid #aaa; border-radius: 5px; padding: .5rem .8rem; }
+.online-research button:disabled { opacity: .5; }
+.online-document { border-top: 1px solid #ccc; margin-top: 1.5rem; padding-top: 1rem; }
+.online-document pre { white-space: pre-wrap; max-height: 400px; overflow: auto; font: inherit; }
+.online-document blockquote { border-left: 3px solid #999; padding-left: 1rem; margin: 1rem 0; }
