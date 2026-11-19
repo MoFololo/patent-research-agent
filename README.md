@@ -1,5 +1,14 @@
 # Patent Research Agent
 
+**Current product milestone:** public online research is now available alongside
+the offline workbench. Europe PMC MED papers and PAT biological patent abstracts
+are searched, imported, deduplicated and ranked locally; an explicitly configured
+trusted local model can synthesize cited findings. Without it, evidence remains
+available and synthesis is marked not generated. See the [online guide](docs/online_research.md)
+for setup, source limits, the real demo and remaining gaps. Confidential inventions
+are still not accepted. The semester MVP and experiment sections below describe
+the earlier offline baseline, not the final product goal.
+
 A privacy-conscious semester MVP for retrieving public patent candidates from a
 local corpus, locating exact source excerpts, and producing traceable Markdown
 and JSON reports. Outputs are unverified retrieval candidates for human judgment,
@@ -208,9 +217,9 @@ does not log input text or vector values.
 
 - Validated weighted or learned hybrid retrieval beyond fixed RRF
 - Privacy filtering for externally submitted research queries
-- External web-research integration
-- Local generative model for analysis and report writing
-- Generative patent analysis and report writing
+- Broader external search beyond Europe PMC MED/PAT
+- Deployment and real-service validation of a trusted local generation model
+- Expert-validated technical/legal interpretation
 
 ## Safety Boundaries
 

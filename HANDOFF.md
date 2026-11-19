@@ -1,5 +1,14 @@
 # Patent Research Agent — Project Handoff
 
+## Current milestone — November 18, 2026
+
+Public online research now adds Europe PMC MED/PAT adapters, immutable local
+material snapshots, BM25 evidence and optional trusted loopback synthesis. See
+[online research](docs/online_research.md) for contracts and validation. The live
+search demo passed; generation is not configured and no real synthesis is claimed.
+Original confidential-invention goals remain unfinished. The semester freeze
+and next-step recommendations below are historical; frozen data remain unchanged.
+
 **Last updated:** November 17, 2026 (America/New_York)
 **Current phase:** Semester MVP implemented: public/fictional query → local
 two-stage retrieval → exact candidate excerpts → JSON/Markdown → human judgment.

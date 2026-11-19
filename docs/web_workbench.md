@@ -1,5 +1,11 @@
 # Local academic research workbench
 
+The original **Research** tab remains the offline workflow described below. The
+new **Online research** tab has its own explicit Europe PMC disclosure checkbox,
+real search/fetch/retrieval/generation stages, saved materials and optional local
+synthesis. See [online research](online_research.md). Statements below about no
+outbound calls and ephemeral reports apply only to the offline route.
+
 The CMU-inspired workbench is an independent academic prototype, not an official
 university service. It runs the existing two-stage pipeline and displays real
 retrieval candidates and verbatim candidate passages. It makes no validity,
