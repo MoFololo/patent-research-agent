@@ -1,4 +1,5 @@
 import copy
+import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -32,6 +33,7 @@ def source(kind='paper', **kwargs):
 
 class OnlineTests(unittest.TestCase):
     def setUp(self):
+        (Path.cwd() / 'artifacts').mkdir(exist_ok=True)
         self.tmp = tempfile.TemporaryDirectory(dir=Path.cwd() / 'artifacts')
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -170,6 +172,8 @@ class OnlineTests(unittest.TestCase):
             run_online(query='insulin', public_query=False, sources=[adapter])
         adapter.search.assert_not_called()
 
+    @unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('httpx'),
+                         'Optional web dependencies are not installed')
     def test_web_online_and_idempotency(self):
         from fastapi.testclient import TestClient
         from patent_agent.web import create_app
