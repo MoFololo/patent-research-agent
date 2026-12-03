@@ -12,8 +12,9 @@ local corpus, locating exact source excerpts, and producing traceable Markdown
 and JSON reports. Outputs are unverified retrieval candidates for human judgment,
 not prior-art, validity, infringement or patentability determinations.
 
-**Current default: offline BM25 + `--verification-mode off`.** No verifier is
-constructed or called in this mode. Confidential inventions must not be entered.
+**Offline workflow default: BM25 + `--verification-mode off`.** No verifier is
+constructed or called in that mode. Confidential inventions must not be entered
+in the offline/public forms; use only the dedicated local invention workflow.
 The optional lexical verifier is an experimental diagnostic and rejected every
 positive pair in the frozen PatentMatch experiment.
 
@@ -23,6 +24,38 @@ results, failed verification experiment, reproducibility and limitations. Three
 reviewable without relying on ignored local artifacts. The battery report retains
 its rank-4 marine-maintenance false positive (only `management` matches), recorded
 in the example manifest and final report; candidate counts are not accuracy claims.
+
+## Start the local invention prototype
+
+After the first-time setup below, keep the authorized SSH tunnel on port 8003
+running (see [tunnel and model recovery](docs/local_prototype.md)), then run from
+the repository root:
+
+```bash
+export PATENT_GENERATION_URL=http://127.0.0.1:8003/v1
+export PATENT_GENERATION_MODEL=Qwen/Qwen3-4B-Instruct-2507
+export PATENT_PRIVATE_ENABLED=1 PATENT_GENERATION_TRUSTED=1
+bash scripts/start_local_prototype.sh
+```
+
+The trust flags reuse the approved local private storage and SSH model server.
+The launcher checks configuration, model discovery through the tunnel, and the
+built UI before starting one API worker. Run `.venv/bin/python scripts/check_local_prototype.py` separately for a read-only check; a stopped app
+is expected before startup. It does not send an invention or claim successful
+model generation from model discovery alone. Stop with Ctrl+C; use the same
+command to restart. Do not start a second worker on port 8000.
+
+Open [the app](http://127.0.0.1:8000), select **Online research**, expand **Local
+invention → approved search → comparison report**, enter the fictional demo,
+prepare with the model, edit queries, review recipients and approve. The report
+shows saved evidence, per-feature model coverage and Markdown/JSON downloads.
+Save its `#private:<run-id>` URL to reopen after restart. Exact demo and real
+acceptance evidence: [setup](docs/local_prototype.md),
+[validation](docs/local_prototype_validation.md).
+
+The model remains in remote `/dev/shm`; server reboot requires restoring its
+cache. A writable authorized persistent directory with at least 9 GB free is
+still needed. No model change or automatic external LLM fallback is performed.
 
 ## Start the app and open the UI (macOS / Linux)
 

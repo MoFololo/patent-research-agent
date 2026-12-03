@@ -37,7 +37,7 @@ The script requires the downloaded cache and existing environment. After a reboo
 repopulate the RAM cache (or use an approved persistent disk):
 
 ```bash
-mkdir -m 700 /dev/shm/patent-generation-models
+mkdir -p -m 700 /dev/shm/patent-generation-models
 HF_HUB_CACHE=/dev/shm/patent-generation-models \
   ~/miniconda3/envs/patent-agent/bin/python -c \
   "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-4B-Instruct-2507')"
@@ -66,11 +66,10 @@ export PATENT_GENERATION_MODEL=Qwen/Qwen3-4B-Instruct-2507
 # Set only after approving the local disk and remote model server for raw input.
 export PATENT_PRIVATE_ENABLED=1
 export PATENT_GENERATION_TRUSTED=1
-python scripts/diagnose_generation.py
-cd frontend
-pnpm build
-cd ..
-python -m uvicorn patent_agent.web:app --host 127.0.0.1 --port 8000 --no-access-log
+python scripts/check_local_prototype.py
+# First setup or after frontend edits only:
+pnpm --dir frontend build
+bash scripts/start_local_prototype.sh
 ```
 
 If the app-bundled Node rejects a native Rollup binary with a Team ID signature
@@ -78,6 +77,31 @@ error, use an installed standalone Node on PATH. The verified runtime here was
 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node`.
 No dependency lockfile change is required. `.env.example` is documentation;
 variables must be exported explicitly.
+
+The preflight prints trust flags, the exact configured model and loopback URL,
+UI build status, and application availability. Missing trust flags, missing
+model configuration, unreachable/mismatched model or a missing UI build exits 2.
+An app shown as STOPPED is normal before launch. The launcher never opens SSH,
+changes a GPU, downloads a model, or substitutes an embedding/external model.
+Run one worker only; stop with Ctrl+C and repeat the launcher to restart.
+`diagnose_generation.py --call-public-example` remains available for an optional
+real chat check; `/models` discovery alone does not verify chat generation.
+
+Interactive SSH authentication succeeded at closeout. The existing tunnel and
+model discovery also succeeded. Read-only inspection found `/mnt/biometrics`
+(`/dev/sda`, ext4) with about 998 GB free, but its ACL does not grant
+`interns2026` traversal or write access. Home is on the root filesystem with only
+about 2.4 GB free. No safe writable persistent path is currently available.
+An administrator must provide an account-writable directory on the large disk
+and traversal access to it (for example `/mnt/biometrics/interns2026/patent-generation-models`);
+that example path has not been created or granted. No ACLs or GPU jobs were changed. After server reboot: authenticate to SSH, inspect GPU
+allocation and disk space, restore the same model cache with the command above,
+start the same service only on an authorized available GPU, then recreate the
+tunnel and rerun preflight. A persistent cache needs an explicitly authorized
+writable directory with **at least 9 GB free**. Set `PATENT_MODEL_CACHE` when
+starting the service after copying/downloading the same model there and checking
+`/v1/models` plus real generation. Do not put the 7.6 GB weights on the nearly
+full root filesystem. No persistent migration is claimed.
 
 ## Demo in the existing UI
 
@@ -95,7 +119,11 @@ variables must be exported explicitly.
    settings, check approval, and select **Approve and run**. Editing queries or
    recipients discards approval and requires another review. No search occurs
    during model preparation or review.
-6. Inspect the exact evidence passages and scope labels. Open **View and download
+6. Inspect the exact evidence passages, scope labels and **Feature evidence coverage**.
+   Every model-proposed feature has `related_evidence` or `insufficient_evidence`,
+   an explanation and exact citations where related evidence is claimed. This is
+   model judgment, not verified equivalence. Comparisons are limited to obtained
+   excerpts; a patent abstract does not establish full patent content. Open **View and download
    private report** for Markdown and JSON. The browser URL retains an opaque run
    ID; reopen it after restart to load the saved report. Downloaded reports include
    the original invention and must be treated as private.
@@ -162,7 +190,10 @@ used only in isolated regression tests, never as acceptance evidence.
   it does not prove entailment. The 4B model is intentionally modest; manual review
   is required and incorrect analysis is possible. Constrained decoding selects exact saved quote options for each evidence ID.
   Invalid model JSON, incomplete completions and invented quotations fail validation; no fabricated analysis is
-  substituted. At most eight 1,000-character excerpts reach generation.
+  substituted. A separate real model call assesses every proposed technical feature against the
+  same saved evidence; its citations are also checked. Failure makes the run
+  incomplete rather than substituting handwritten coverage. At most eight
+  1,000-character excerpts reach each generation call.
 - This prototype does not protect against a compromised Mac/server, malicious
   local accounts, operating-system crash dumps, arbitrary proxies installed
   outside the app, or deliberate manual copying into the public workflow.

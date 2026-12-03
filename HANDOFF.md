@@ -1,15 +1,42 @@
 # Patent Research Agent — Project Handoff
 
-## Current continuation — December 3, 2026
+## Current prototype closeout — December 3, 2026
 
-The existing online pipeline now supports Crossref journal articles, credential-gated
-EPO OPS search/sections, reviewed query clauses, bounded pages/date filters, optional
-existing embedding retrieval, persistent report/history recovery and local-library
-reuse. XML article bodies were actually retrieved in public biomedical and battery
-cases. Generation and OPS remain blocked by missing authorized configuration.
-See [current guide](docs/online_research.md) and [validation record](docs/online_validation_2026_12_03.md).
-The original confidential-invention goal remains incomplete. Untracked `output/`
-and frozen data must stay untouched. Older entries below are historical.
+The local invention flow now has real model preparation and synthesis, explicit
+query/recipient approval, real Europe PMC papers and historical patent abstracts,
+local BM25, exact quote validation, private report downloads and restart recovery.
+Use [local startup and demo](docs/local_prototype.md) and
+[real validation](docs/local_prototype_validation.md) as the current operational
+record. `scripts/check_local_prototype.py` is read-only; the launcher refuses
+missing trust/model/build configuration. The original input and proposed technical
+features remain in the private report, with a model assessment for every feature.
+Related evidence does not mean full feature equivalence; gaps do not mean absence
+from prior art. Model comparisons still require human review.
+
+The authorized Qwen3-4B-Instruct-2507 service and existing SSH tunnel were reused.
+No unrelated GPU task, embedding setup, frozen data or untracked `output/` was
+changed. The remote model cache remains volatile in `/dev/shm`; no authorized
+writable persistent location is available. Interactive SSH authentication was completed at closeout; the active tunnel
+continues to work. The only large persistent mount, `/mnt/biometrics`, has about
+998 GB free but its ACL denies this account traversal/write access; the root
+filesystem has only about 2.4 GB free. EPO credentials
+are optional and outside this closeout. Changes are committed locally; no push.
+
+Final fresh UI run: `c08c6978-b211-4605-929b-e5993ed5e0bb`, six papers/five
+patents, two bodies/nine abstracts, eight BM25 excerpts, real synthesis and
+per-feature assessment. Approval invalidation, app restart recovery and both
+actual downloads passed. The fixed real acceptance script also passed on final
+code (`2203189c-66d9-4242-91be-3ac726e8fb7b`); one body/ten abstracts and six
+captured approved external requests. Main factual/shared-element claims were
+spot-checked against saved E1/E3. Model coverage is conservative and incomplete;
+all observations explicitly scope to obtained excerpts. Backend 122 / frontend
+17 tests, type check, production build, shell syntax and diff checks passed.
+
+## Historical online continuation (superseded)
+
+The earlier statement that generation was unconfigured is superseded by the local
+prototype above. The public online source expansion and original course milestones
+below remain historical records, not the current local prototype status.
 
 ## Previous milestone — November 18, 2026
 
@@ -36,7 +63,7 @@ See [final project report](docs/final_project.md) and [README](README.md).
 The earlier infrastructure and dated experiment records below are retained as
 history; the current MVP scope and next step supersede earlier proposals.
 
-## 1. Project Goal
+## 1. Historical course project goal
 
 The current project retrieves candidate public patents and exact source passages
 from a local corpus. Confidential inventions must not be input. No automatic
@@ -237,14 +264,14 @@ agreement result is below the project's 0.70 expansion gate, and neither pass
 is an independent domain expert, so the pilot remains diagnostic rather than a
 formal model-selection benchmark. See `docs/benchmark_v2_pilot.md`.
 
-## 5. Current Operational Status
+## 5. Historical operational status
 
 As of the latest November 5, 2026 evaluation, the SSH tunnel and remote vLLM
 service were reachable and successfully processed 30 documents and 10 queries.
 This is a point-in-time observation, not a guarantee that the shared service
 will remain available.
 
-## 6. Not Yet Implemented
+## 6. Historical not-yet-implemented list (superseded by section 15)
 
 - FAISS or another approximate vector index
 - Weighted or learned hybrid retrieval beyond fixed RRF
@@ -260,7 +287,7 @@ The current system can generate embeddings and rank a fixed local public
 corpus and write cited extractive reports. It cannot perform open-ended research
 or synthesize legal/technical analysis.
 
-## 7. Recommended Next Milestone
+## 7. Historical next milestone
 
 Complete the semester demonstration and project report using
 [docs/final_project.md](docs/final_project.md). Keep all existing benchmark,
