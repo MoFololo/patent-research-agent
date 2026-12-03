@@ -1,0 +1,31 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, expect, it, vi } from 'vitest';
+import { LocalInvention } from './LocalInvention';
+afterEach(() => vi.unstubAllGlobals());
+it('binds approval to the reviewed queries and recipients and keeps original out of run payload', async () => {
+  const calls: { path: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+    calls.push({ path, body: JSON.parse(String(init?.body || '{}')) });
+    return { ok: true, json: async () => path === '/api/inventions' ? { id: 'draft', features: ['Pump control'], queries: ['insulin'], model: 'local' } : path.endsWith('/review') ? { id: 'review', sha256: 'a'.repeat(64), envelope: { queries: ['insulin'] } } : { id: 'run', state: 'complete', stage: 'complete' } };
+  }));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LocalInvention /></QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.click(screen.getByText('Local invention → approved search → comparison report'));
+  await user.type(screen.getByLabelText('Original invention'), 'PRIVATE_CANARY');
+  await user.click(screen.getByRole('button', { name: 'Prepare with local model' }));
+  await user.click(await screen.findByRole('button', { name: 'Review exact disclosure plan' }));
+  await user.click(await screen.findByRole('checkbox', { name: /I approve these/ }));
+  expect(screen.getByRole('button', { name: 'Approve and run' })).toBeEnabled();
+  await user.type(screen.getByLabelText('Local outbound queries'), ' pump');
+  expect(screen.queryByRole('button', { name: 'Approve and run' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Review exact disclosure plan' }));
+  expect(await screen.findByRole('button', { name: 'Approve and run' })).toBeDisabled();
+  await user.click(screen.getByRole('checkbox', { name: /I approve these/ }));
+  await user.click(screen.getByRole('checkbox', { name: 'Crossref' }));
+  expect(screen.queryByRole('button', { name: 'Approve and run' })).not.toBeInTheDocument();
+  expect(calls.every(c => !c.path.endsWith('/run'))).toBe(true);
+  expect(JSON.stringify(calls.filter(c => c.path.endsWith('/review')))).not.toContain('PRIVATE_CANARY');
+  await waitFor(() => expect(calls.filter(c => c.path.endsWith('/review'))).toHaveLength(2));
+});

@@ -1,10 +1,10 @@
 import type { Health, Job, Report, Submission } from "./types";
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       ...init,
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new Error(
