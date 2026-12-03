@@ -1,13 +1,11 @@
 # Patent Research Agent
 
-**Current product milestone:** public online research is now available alongside
-the offline workbench. Europe PMC, Crossref journal articles and credential-gated EPO OPS
-are searched, imported, deduplicated and ranked locally; an explicitly configured
-trusted local model can synthesize cited findings. Without it, evidence remains
-available and synthesis is marked not generated. See the [online guide](docs/online_research.md)
-for setup, source limits, the real demo and remaining gaps. Confidential inventions
-are still not accepted. The semester MVP and experiment sections below describe
-the earlier offline baseline, not the final product goal.
+**Current product milestone:** the existing UI now includes a local invention
+workflow: RTX 4090 generation through SSH → technical features/query proposals →
+server-bound disclosure approval → real papers/patents → local BM25 → cited
+comparison report. See [local prototype setup and demo](docs/local_prototype.md).
+The public online/offline workflows remain available; their public-input rules
+still apply. Original invention text belongs only in the dedicated local flow.
 
 A privacy-conscious semester MVP for retrieving public patent candidates from a
 local corpus, locating exact source excerpts, and producing traceable Markdown
@@ -216,9 +214,9 @@ does not log input text or vector values.
 ## Not Yet Implemented
 
 - Validated weighted or learned hybrid retrieval beyond fixed RRF
-- Privacy filtering for externally submitted research queries
+- Reliable semantic anonymization (review authorizes disclosure; it does not prove redaction)
 - Live validation of credential-gated worldwide EPO OPS search
-- Deployment and real-service validation of a trusted local generation model
+- Persistent disk space for the generation weights (current server cache is in RAM)
 - Expert-validated technical/legal interpretation
 
 ## Safety Boundaries

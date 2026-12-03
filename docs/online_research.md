@@ -1,9 +1,10 @@
 # Continuing public online research
 
-This extends the existing online workflow, not a separate system. The original
-product goal includes confidential inventions and controlled disclosure; it is
-**not complete**. All current inputs must be public or fictional. A local model,
-a reviewed query or a checkbox does not make confidential input safe.
+This extends the existing online workflow, not a separate system. For the dedicated local invention intake, trusted SSH generation deployment,
+and server-enforced approval workflow, see [local prototype](local_prototype.md).
+This guide describes the separate public online form and CLI: inputs there must
+remain public or fictional. User approval authorizes query disclosure; it does
+not certify anonymization or overall confidentiality.
 
 ## Start and reproduce
 
@@ -158,8 +159,8 @@ completion status, citation-integrity result and semantic correctness as
 `not_verified`; credentials are never saved. String matching is not entailment
 or factual validation. No patentability/infringement/legal determinations are made.
 
-Current blockers: no configured authorized generation service, no configured
-online embedding service, and no EPO OPS key/secret. To validate them, provide the
+The dedicated prototype now uses an authorized SSH generation service; see its guide.
+Optional online embedding and EPO OPS credentials remain unconfigured. To validate them, provide the
 approved loopback/tunnel endpoints and model names (embedding also needs output
 dimension), and the OPS credentials in the local environment. Authorize the
 underlying self-hosted service separately; this project does not deploy it.
@@ -179,6 +180,6 @@ pnpm build
 ```
 
 See [confidential-disclosure design](confidential_disclosure_design.md) for the
-next-stage trust boundary and leakage tests. No confidential-input UI is enabled.
-Broader patent access, real local-model evaluation, expert semantic review,
-robust query decomposition and trusted confidential processing remain unfinished.
+next-stage trust boundary and leakage tests. A dedicated local invention UI is now enabled only with explicit storage/model trust
+settings. Broader patent access, expert semantic review and production confidentiality
+controls remain unfinished.

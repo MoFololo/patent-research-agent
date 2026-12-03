@@ -470,3 +470,41 @@ Old script commands remain compatible from the repository root; elsewhere supply
 --data-dir, with outputs/cache confined to the current directory's artifacts/.
 Source data, labels, historical artifacts and tracked examples remain untouched.
 Installation, web workbench, and documentation changes are grouped into separate commits.
+
+## 15. Local invention end-to-end prototype — December 3, 2026
+
+The continuation implements the original minimum flow in the existing UI, using
+separate `artifacts/private` storage and the existing online source adapters,
+BM25, citation validation and report viewer. Raw input goes only to local storage
+and the authorized SSH model server. Query preparation cannot invoke search;
+approval binds a persisted revision ID and canonical plan digest, queries,
+recipients, filters and bounded document fetching. Changes require a new review.
+One-shot reservations prevent automatic duplicate/restart sends. Public/offline
+flows are retained. See [setup, demo and limitations](docs/local_prototype.md).
+
+Read-only server inspection found six idle RTX 4090s, cached Qwen3-0.6B and
+Qwen3-Embedding-4B, and the existing `patent-agent` Conda environment. The cached
+0.6B chat model was tried first, but manual review found unsupported comparisons;
+its report is a failed semantic trial, not accepted delivery. Qwen3-4B-Instruct-2507
+was downloaded and served on authorized GPU 5 via vLLM, loopback port 8003, SSH
+forwarded to the Mac. Request/output/access logs are disabled. No existing
+embedding process was running; its cache/environment were preserved. No unrelated
+processes were stopped. The root disk lacked room for 4B weights and the large
+mount denied this account access, so weights reside in a dedicated RAM cache.
+They must be downloaded again after reboot until a writable persistent disk is
+provided. No external LLM API or Mac model deployment was introduced.
+
+Backend disclosure tests use fixtures solely for regression checks. The real
+acceptance script requires an explicit fixed public-query approval, actual model
+synthesis and real paper/patent results; incomplete/invalid synthesis fails.
+All reports, raw text, SSH credentials and model logs remain untracked. Feature
+changes are committed locally in batches; no push is requested or performed.
+
+Final real online run: `7e8effa3-591b-42bc-9894-f6611070b9ab`, six papers/three
+patents, one body/eight abstracts, six captured external requests, real 4B model
+analysis with exact citations checked. Main clock-adjustment comparisons match
+retained E1; scope/coverage limitations are recorded separately above unchanged
+model output in `reviewed_report.md`. Browser report reopen and actual Markdown
+download passed. Backend 121 / frontend 17 tests and production build passed.
+See [validation record](docs/local_prototype_validation.md). Automatic semantic
+correctness remains unverified; the generated analysis underuses paper evidence.

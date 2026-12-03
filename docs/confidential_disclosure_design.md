@@ -1,8 +1,11 @@
-# Proposed confidential disclosure boundary — not implemented
+# Confidential disclosure boundary and prototype status
 
-The current application accepts only public/fictional content. Neither automatic
-rewriting nor user acknowledgement certifies anonymization. This design must be
-implemented and tested before any confidential input route is enabled.
+The dedicated local invention prototype implements separate local storage,
+trusted SSH generation, immutable reviewed plans and capture-based leakage tests;
+see [implementation and limits](local_prototype.md). The older public form and CLI
+still accept only public/fictional input. Neither automatic rewriting nor user
+approval certifies anonymization. The following is the broader design target;
+production threat-model coverage remains incomplete.
 
 1. **Trusted intake and storage.** Define approved machine, user accounts, disk
    permissions/encryption, retention and backup scope first. Raw invention text
