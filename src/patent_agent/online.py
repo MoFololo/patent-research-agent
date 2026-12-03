@@ -125,11 +125,18 @@ def render_online(report):
                   f"Document: {e['document_id']} · SHA-256: {e['content_hash']}", literal(e["excerpt"])]
     lines += ["", "## Generation and retrieval validation", literal(json.dumps(report["generation"])), literal(json.dumps(report.get("retrieval", {})))]
     lines += ["", "## Limitations"] + ["- " + x for x in report["limitations"]]
+    if report.get('private_context'):
+        context = report['private_context']
+        lines[0] = '# Local invention comparison report'
+        lines += ['', '## Original invention (private)', literal(context['invention']),
+                  '', '## Invention technical features (local model proposal)']
+        lines += ['- ' + literal(x) for x in context['features']]
+        lines += ['', '## Disclosure approval', literal(json.dumps(context['approval'], ensure_ascii=False))]
     return "\n\n".join(lines) + "\n"
 
 
 def run_online(*, query, public_query, root=None, sources=None, generator=None, progress=lambda stage: None,
-               options=None, run_id=None, embedding_client=None):
+               options=None, run_id=None, embedding_client=None, local_retrieval_query=None, private_context=None):
     if public_query is not True or not isinstance(query, str) or not 1 <= len(query.strip()) <= 4000:
         raise ValueError("Explicit public-content acknowledgement and a 1–4000 character question required")
     root = root or Path.cwd() / "artifacts" / "online"
@@ -223,7 +230,7 @@ def run_online(*, query, public_query, root=None, sources=None, generator=None, 
                 client = EmbeddingClient(base_url=url, model=model,
                     expected_dimension=int(os.getenv("PATENT_EMBEDDING_DIMENSION", "2560")))
             retrieval.update(model=client.model, dimension=client.expected_dimension)
-        evidence, chunk_count = select_evidence(query, records, retriever=options.retriever, client=client,
+        evidence, chunk_count = select_evidence(local_retrieval_query or query, records, retriever=options.retriever, client=client,
                                                 cache_path=root / "cache" / (run_id + ".json"))
     except (EmbeddingClientError, CacheError, ValueError):
         retrieval.update(status="failed", error="Embedding retrieval unavailable or invalid configuration; no BM25 fallback. Select BM25 explicitly to retry.")
@@ -255,6 +262,10 @@ def run_online(*, query, public_query, root=None, sources=None, generator=None, 
               "public_query_confirmed": True, "searches": searches, "documents": records,
               "duplicates": duplicates, "chunk_count": chunk_count, "evidence": evidence,
               "generation": generation, "analysis": analysis, "limitations": LIMITATIONS}
+    if private_context is not None:
+        report['private_context'] = private_context
+        report['limitations'] = [x for x in LIMITATIONS if not x.startswith('Public/fictional')] + [
+            'Private local workflow: queries were explicitly approved; this does not certify anonymization.']
     progress("report")
     markdown = render_online(report)
     run_dir = root / "runs" / report["run_id"]

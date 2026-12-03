@@ -31,6 +31,8 @@ from patent_agent.online import run_online, render_online
 from patent_agent.online_options import OnlineOptions
 from patent_agent.online_store import history, load_report, storage_root
 from patent_agent.output import write_reports
+from patent_agent.private_workflow import PrivateWorkflow, ApprovalError, private_root
+from patent_agent.generation import GenerationError
 
 
 class ResearchInput(BaseModel):
@@ -76,6 +78,46 @@ class OnlineInput(ResearchInput):
         return self
 
 
+class InventionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    invention: str = Field(min_length=1, max_length=4000)
+
+    @field_validator('invention')
+    @classmethod
+    def nonempty(cls, value):
+        if not value.strip():
+            raise ValueError('Invention required')
+        return value.strip()
+
+
+class ReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sources: list[str] = Field(default_factory=lambda: ['europe_pmc', 'europe_pat'])
+    queries: list[str] = Field(min_length=1, max_length=3)
+    pages: int = Field(default=1, ge=1, le=3)
+    page_size: int = Field(default=3, ge=1, le=10)
+    date_from: str = ''
+    date_to: str = ''
+    open_access_only: StrictBool = False
+    mode: Literal['online', 'library'] = 'online'
+
+    def options(self):
+        return OnlineOptions(**self.model_dump())
+
+    @model_validator(mode='after')
+    def valid_options(self):
+        self.options()
+        return self
+
+
+class ApprovalInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    review_id: UUID
+    sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+    approved: StrictBool
+    request_id: UUID
+
+
 class JobStatus(BaseModel):
     id: str
     state: Literal["queued", "running", "complete", "failed"]
@@ -99,11 +141,13 @@ class Job:
     report: dict | None = None
     markdown: str | None = None
     options: OnlineOptions | None = None
+    draft: dict | None = None
 
 
-def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, online_root: Path | None = None) -> FastAPI:
+def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, online_root: Path | None = None, private_workflow=None) -> FastAPI:
     data = data_dir or Path(os.environ.get("PATENT_DATA_DIR", "data/public_patents_v2/pilot"))
     online_root = online_root or storage_root()
+    private = private_workflow or PrivateWorkflow()
     jobs: dict[str, Job] = {}
     lock = RLock()
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="patent-research")
@@ -161,18 +205,21 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
         with lock:
             job.state, job.stage = "running", "retrieval"
         try:
-            if job.mode == "online":
+            if job.mode in ("online", "private"):
                 def progress(stage):
                     with lock:
                         job.stage = stage
-                report = run_online(query=job.query, public_query=True, progress=progress,
-                                    root=online_root, options=job.options, run_id=job.id)
+                if job.mode == 'private':
+                    report = private.execute(job.draft, progress)
+                else:
+                    report = run_online(query=job.query, public_query=True, progress=progress,
+                                        root=online_root, options=job.options, run_id=job.id)
             else:
                 report = run_research(query=job.query, data_dir=data, retriever="bm25",
                                       verification_mode="off", candidate_k=20, top_k=5)
             with lock:
                 job.stage = "report"
-            markdown = render_online(report) if job.mode == "online" else render_markdown(report)
+            markdown = render_online(report) if job.mode in ("online", "private") else render_markdown(report)
             with lock:
                 job.report, job.markdown = report, markdown
                 job.state, job.stage = "complete", "complete"
@@ -189,7 +236,10 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
         job = jobs.get(str(job_id))
         if not job:
             try:
-                saved = load_report(str(job_id), online_root)
+                try:
+                    saved = load_report(str(job_id), online_root)
+                except FileNotFoundError:
+                    saved = load_report(str(job_id), private.root)
                 stamp = time.monotonic()
                 return Job(str(job_id), saved["query"], stamp, mode="online", state="complete", stage="complete",
                            ended=stamp, report=saved, markdown=render_online(saved),
@@ -253,6 +303,41 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
     def online_research(payload: OnlineInput):
         return submit(payload, "online")
 
+    @app.post('/api/inventions')
+    def create_invention(payload: InventionInput):
+        try:
+            return private.create(payload.invention)
+        except GenerationError:
+            raise HTTPException(503, 'Trusted generation unavailable. Check private storage approval, SSH tunnel and generation configuration.') from None
+        except Exception:
+            raise HTTPException(503, 'Local preparation failed; no external search was sent.') from None
+
+    @app.post('/api/inventions/{draft_id}/review')
+    def review_invention(draft_id: UUID, payload: ReviewInput):
+        try:
+            return private.review(str(draft_id), payload.options())
+        except (ValueError, OSError, KeyError):
+            raise HTTPException(409, 'Draft unavailable or invalid review. Prepare and review again.') from None
+
+    @app.post('/api/inventions/{draft_id}/run', response_model=JobStatus, status_code=202)
+    def run_invention(draft_id: UUID, payload: ApprovalInput):
+        with lock:
+            key = str(payload.request_id)
+            if key in jobs or (private.root / 'runs' / key).exists() or (online_root / 'runs' / key).exists():
+                raise HTTPException(409, 'Run already exists; reopen it. No automatic resend.')
+            if sum(j.state in ('queued', 'running') for j in jobs.values()) >= 4:
+                raise HTTPException(503, 'Research queue is full.')
+            try:
+                draft = private.reserve(str(draft_id), str(payload.review_id), payload.sha256, payload.approved, key)
+            except GenerationError:
+                raise HTTPException(503, 'Trusted generation unavailable; no external search sent.') from None
+            except (ValueError, OSError, KeyError):
+                raise HTTPException(409, 'Approval missing, stale or already used. Review again or reopen the existing run.') from None
+            job = Job(key, '', time.monotonic(), mode='private', draft=draft)
+            jobs[key] = job
+            executor.submit(execute, job)
+            return status(job)
+
     @app.get("/api/online/history")
     def online_history():
         result = history(online_root)
@@ -284,7 +369,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
             job = get_job(job_id)
             if job.state != "complete":
                 raise HTTPException(409, "Candidates are available after successful completion.")
-            if job.mode == "online":
+            if job.mode in ("online", "private"):
                 return {"documents": job.report["documents"], "evidence": job.report["evidence"]}
             return {"patent_candidates": job.report["patent_candidates"],
                     "candidate_passages": job.report["candidate_passages"]}
