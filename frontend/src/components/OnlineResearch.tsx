@@ -56,7 +56,7 @@ export function OnlineResearch() {
       {!!saved.data?.unreadable && <p role="alert">{saved.data.unreadable} unreadable saved reports were excluded.</p>}
       {(saved.data?.runs ?? []).map(r => <p key={r.id}><button onClick={() => openRun(r.id)} disabled={busy}>{r.query} · {r.mode} · {r.state || "complete"} · {r.created_at || "legacy run"} · {r.generation}</button></p>)}
     </details>
-    <p>Questions, documents and reports are saved locally under artifacts/online. Only an explicitly configured trusted local generation service receives the question and selected evidence. Do not enter confidential inventions; no automatic redaction or privacy approval is provided.</p>
+    <p>For the public form below: questions, documents and reports are saved locally under artifacts/online. Only an explicitly configured trusted local generation service receives the question and selected evidence. Do not enter confidential inventions; no automatic redaction or privacy approval is provided.</p>
     <form onSubmit={(e) => { e.preventDefault(); if (acknowledged && query.trim() && !busy) { if (status.data?.state === "failed") pending.current = null; setRun(null); submit.mutate(); } }}>
       <label htmlFor="online-question">Public research question</label>
       <textarea id="online-question" value={query} maxLength={4000} required disabled={busy} onChange={(e) => { setQuery(e.target.value); setQueries(e.target.value.split(/[;\n]+/).map(q => q.trim()).filter(Boolean).join("\n")); setAcknowledged(false); }} placeholder="insulin delivery" />

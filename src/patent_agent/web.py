@@ -370,7 +370,8 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
             if job.state != "complete":
                 raise HTTPException(409, "Candidates are available after successful completion.")
             if job.mode in ("online", "private"):
-                return {"documents": job.report["documents"], "evidence": job.report["evidence"]}
+                return {"documents": job.report["documents"], "evidence": job.report["evidence"],
+                        "generation": job.report['generation']}
             return {"patent_candidates": job.report["patent_candidates"],
                     "candidate_passages": job.report["candidate_passages"]}
 

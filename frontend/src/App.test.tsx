@@ -104,3 +104,15 @@ it("prepares an edited query without bypassing public-content acknowledgement", 
   expect(submit).toHaveBeenCalledOnce();
   expect(submit.mock.calls[0][0].query).toBe("new public fixture");
 });
+
+it('reopens a private run directly in the local invention workflow', async () => {
+  const submit = vi.spyOn(api, 'submit');
+  history.replaceState(null, '', '#private:' + id);
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path.endsWith('/status') ? job : path.endsWith('/candidates') ? { evidence: [], generation: { status: 'generated_citations_checked', message: 'Checked' } } : { runs: [], unreadable: 0 } })));
+  try {
+    setup();
+    expect(await screen.findByRole('button', { name: 'View and download private report' })).toBeVisible();
+    expect(await screen.findByText(/Local analysis generated/)).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

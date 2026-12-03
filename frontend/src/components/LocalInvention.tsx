@@ -22,11 +22,11 @@ export function LocalInvention() {
   const [view, setView] = useState(false);
   const status = useQuery({ queryKey: ['private-status', run], queryFn: () => request<Status>(`/api/research/${run}/status`), enabled: !!run,
     refetchInterval: q => q.state.error || ['complete', 'failed'].includes(q.state.data?.state ?? '') ? false : 1000 });
-  const evidence = useQuery({ queryKey: ['private-evidence', run], queryFn: () => request<{ evidence: Evidence[] }>(`/api/research/${run}/candidates`), enabled: status.data?.state === 'complete' });
+  const evidence = useQuery({ queryKey: ['private-evidence', run], queryFn: () => request<{ evidence: Evidence[]; generation?: { status: string; message: string } }>(`/api/research/${run}/candidates`), enabled: status.data?.state === 'complete' });
   const running = busy || (!!run && !status.error && !['complete', 'failed'].includes(status.data?.state ?? ''));
   function invalidate() { setReview(null); setApproved(false); }
   async function action(fn: () => Promise<void>) { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : 'Local request failed'); } finally { setBusy(false); } }
-  return <details><summary>Local invention → approved search → comparison report</summary>
+  return <details open={run ? true : undefined}><summary>Local invention → approved search → comparison report</summary>
     <p>The original invention stays on this Mac and the approved SSH model server. Enable the trusted storage/server settings before entering private text. Queries may disclose the invention: rewriting is not reliable anonymization. Reports and drafts stay in artifacts/private; downloads contain private content.</p>
     <label>Original invention (local)<textarea aria-label="Original invention" maxLength={4000} value={invention} disabled={running} onChange={e => { setInvention(e.target.value); setDraft(null); invalidate(); }} /></label>
     <button disabled={running || !invention.trim()} onClick={() => void action(async () => { const d = await post<Draft>('/api/inventions', { invention }); setDraft(d); setQueries(d.queries.join('\n')); invalidate(); setRun(null); })}>Prepare with local model</button>
@@ -41,6 +41,6 @@ export function LocalInvention() {
     {error && <p role="alert">{error}</p>}
     {status.error && <p role="alert">{status.error.message}</p>}
     {status.data && <p role="status">{status.data.state} · {status.data.stage} {status.data.error}</p>}
-    {status.data?.state === 'complete' && run && <><button onClick={() => setView(!view)}>{view ? 'View evidence' : 'View and download private report'}</button>{view ? <ReportViewer id={run} /> : evidence.data?.evidence.map(e => <blockquote key={e.citation_id}><strong>{e.citation_id} · {e.content_scope}</strong><p>{e.excerpt}</p><a href={e.source_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Source</a></blockquote>)}</>}
+    {status.data?.state === 'complete' && run && <>{evidence.data?.generation && <p role="status">{evidence.data.generation.status === 'generated_citations_checked' ? 'Local analysis generated; quotes checked, meaning requires review.' : 'Analysis not generated; evidence only.'} {evidence.data.generation.message}</p>}<button onClick={() => setView(!view)}>{view ? 'View evidence' : 'View and download private report'}</button>{view ? <ReportViewer id={run} /> : evidence.data?.evidence.map(e => <blockquote key={e.citation_id}><strong>{e.citation_id} · {e.content_scope}</strong><p>{e.excerpt}</p><a href={e.source_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Source</a></blockquote>)}</>}
   </details>;
 }
