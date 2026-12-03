@@ -56,7 +56,7 @@ class OnlineTests(unittest.TestCase):
     def test_fulltext_and_metadata(self):
         adapter = source(fulltext=True)
         docs, _ = adapter.search('insulin')
-        self.assertEqual(adapter.fetch(docs[0]).content_scope, 'full_text')
+        self.assertEqual(adapter.fetch(docs[0]).content_scope, 'body_text')
         adapter = source(abstract='')
         docs, _ = adapter.search('insulin')
         self.assertEqual(docs[0].content_scope, 'metadata')
@@ -179,7 +179,7 @@ class OnlineTests(unittest.TestCase):
         from patent_agent.web import create_app
         report = self.run_report()
         with patch('patent_agent.web.run_online', return_value=report) as online:
-            with TestClient(create_app()) as client:
+            with TestClient(create_app(online_root=self.root)) as client:
                 payload = {'query': 'insulin delivery', 'public_query': True, 'request_id': str(uuid4())}
                 self.assertEqual(client.post('/api/online', json={**payload, 'public_query': False}).status_code, 422)
                 response = client.post('/api/online', json=payload)

@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import os
+import json
 from pathlib import Path
 from threading import RLock
 import time
@@ -19,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from patent_agent.documents import load_public_documents
@@ -27,6 +28,9 @@ from patent_agent.errors import DatasetError
 from patent_agent.research import run_research
 from patent_agent.reporting import render_markdown
 from patent_agent.online import run_online, render_online
+from patent_agent.online_options import OnlineOptions
+from patent_agent.online_store import history, load_report, storage_root
+from patent_agent.output import write_reports
 
 
 class ResearchInput(BaseModel):
@@ -48,6 +52,28 @@ class ResearchInput(BaseModel):
         if not value:
             raise ValueError("Public or fictional queries only")
         return value
+
+
+class OnlineInput(ResearchInput):
+    sources: list[str] = Field(default_factory=lambda: list(OnlineOptions().sources))
+    queries: list[str] = Field(default_factory=list)
+    pages: int = Field(default=1, ge=1, le=3)
+    page_size: int = Field(default=5, ge=1, le=10)
+    date_from: str = ""
+    date_to: str = ""
+    open_access_only: StrictBool = False
+    retriever: Literal["bm25", "embedding"] = "bm25"
+    mode: Literal["online", "library"] = "online"
+
+    def options(self):
+        values = self.model_dump(exclude={"query", "public_query", "request_id"})
+        values['sources'], values['queries'] = tuple(values['sources']), tuple(values['queries'])
+        return OnlineOptions(**values)
+
+    @model_validator(mode='after')
+    def valid_plan(self):
+        self.options().plan(self.query)
+        return self
 
 
 class JobStatus(BaseModel):
@@ -72,10 +98,12 @@ class Job:
     error: str | None = None
     report: dict | None = None
     markdown: str | None = None
+    options: OnlineOptions | None = None
 
 
-def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -> FastAPI:
+def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, online_root: Path | None = None) -> FastAPI:
     data = data_dir or Path(os.environ.get("PATENT_DATA_DIR", "data/public_patents_v2/pilot"))
+    online_root = online_root or storage_root()
     jobs: dict[str, Job] = {}
     lock = RLock()
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="patent-research")
@@ -96,7 +124,10 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
                    "http://127.0.0.1:8000", "http://localhost:8000"}
         if origin and origin not in allowed:
             return JSONResponse({"detail": "Use the local workbench origin."}, status_code=403)
-        if request.headers.get("sec-fetch-site") == "cross-site":
+        if request.headers.get("sec-fetch-site") == "cross-site" and not (
+            request.method == "GET" and request.url.path == "/" and
+            request.headers.get("sec-fetch-mode") == "navigate"
+        ):
             return JSONResponse({"detail": "Cross-site requests are disabled."}, status_code=403)
         if request.method == "POST":
             if request.headers.get("content-type", "").split(";")[0] != "application/json":
@@ -134,7 +165,8 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
                 def progress(stage):
                     with lock:
                         job.stage = stage
-                report = run_online(query=job.query, public_query=True, progress=progress)
+                report = run_online(query=job.query, public_query=True, progress=progress,
+                                    root=online_root, options=job.options, run_id=job.id)
             else:
                 report = run_research(query=job.query, data_dir=data, retriever="bm25",
                                       verification_mode="off", candidate_k=20, top_k=5)
@@ -156,6 +188,20 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
     def get_job(job_id):
         job = jobs.get(str(job_id))
         if not job:
+            try:
+                saved = load_report(str(job_id), online_root)
+                stamp = time.monotonic()
+                return Job(str(job_id), saved["query"], stamp, mode="online", state="complete", stage="complete",
+                           ended=stamp, report=saved, markdown=render_online(saved),
+                           options=OnlineOptions(**saved["configuration"]) if "configuration" in saved else None)
+            except FileNotFoundError:
+                receipt = online_root / "requests" / (str(job_id) + ".json")
+                if receipt.exists():
+                    stamp = time.monotonic()
+                    return Job(str(job_id), "", stamp, mode="online", state="failed", stage="failed", ended=stamp,
+                               error="Run interrupted or failed before report publication. Saved materials remain; submit a new run.")
+            except (ValueError, KeyError, TypeError, OSError):
+                raise HTTPException(409, "Saved report failed integrity checks; preserve files for inspection.")
             raise HTTPException(404, "Run unavailable. It may have expired or the server restarted. Start a new research run.")
         return job
 
@@ -171,8 +217,20 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
     def submit(payload: ResearchInput, mode: str):
         with lock:
             key = str(payload.request_id)
+            options = payload.options() if isinstance(payload, OnlineInput) else None
+            receipt_path = online_root / "requests" / (key + ".json")
+            if key not in jobs and not receipt_path.exists() and (online_root / "runs" / key / "report.json").exists():
+                raise HTTPException(409, "Request ID already belongs to a saved report; choose a new request ID.")
+            if key not in jobs and receipt_path.exists():
+                try:
+                    old = json.loads(receipt_path.read_text())
+                except (OSError, ValueError):
+                    raise HTTPException(409, "Saved request is unreadable; use a new request ID.")
+                if old != payload.model_dump(mode="json"):
+                    raise HTTPException(409, "Request ID already belongs to another request.")
+                return status(get_job(key))
             if key in jobs:
-                if jobs[key].query != payload.query or jobs[key].mode != mode:
+                if jobs[key].query != payload.query or jobs[key].mode != mode or jobs[key].options != options:
                     raise HTTPException(409, "Request ID already belongs to another query.")
                 return status(jobs[key])
             if sum(j.state in ("queued", "running") for j in jobs.values()) >= 4:
@@ -180,7 +238,9 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
             if len(jobs) >= 32:
                 oldest = next(k for k, j in jobs.items() if j.state in ("complete", "failed"))
                 del jobs[oldest]
-            job = Job(key, payload.query, time.monotonic(), mode=mode)
+            job = Job(key, payload.query, time.monotonic(), mode=mode, options=options)
+            if mode == "online":
+                write_reports([(receipt_path, json.dumps(payload.model_dump(mode="json")))], root=online_root)
             jobs[key] = job
             executor.submit(execute, job)
             return status(job)
@@ -190,8 +250,17 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
         return submit(payload, "offline")
 
     @app.post("/api/online", response_model=JobStatus, status_code=202)
-    def online_research(payload: ResearchInput):
+    def online_research(payload: OnlineInput):
         return submit(payload, "online")
+
+    @app.get("/api/online/history")
+    def online_history():
+        result = history(online_root)
+        with lock:
+            for row in result['runs']:
+                if row['id'] in jobs:
+                    row['state'] = jobs[row['id']].state
+        return result
 
     @app.get("/api/research/{job_id}/status", response_model=JobStatus)
     def job_status(job_id: UUID):

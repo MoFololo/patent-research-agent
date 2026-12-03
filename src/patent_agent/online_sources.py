@@ -10,7 +10,7 @@ import re
 import threading
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, ProxyHandler, build_opener
 import xml.etree.ElementTree as ET
 
@@ -70,13 +70,17 @@ class PublicTransport:
         self.opener = build_opener(ProxyHandler({}), _RejectRedirects())
 
     def get(self, url):
-        if not url.startswith(BASE + "/"):
+        return self.request(url)
+
+    def request(self, url, *, data=None, headers=None):
+        allowed = (BASE + "/", "https://api.crossref.org/works?", "https://ops.epo.org/3.2/")
+        if not any(url.startswith(prefix) for prefix in allowed):
             raise SourceError("Unsupported source URL")
         with self._lock:
             time.sleep(max(0, 1 - (time.monotonic() - PublicTransport._last)))
             PublicTransport._last = time.monotonic()
         try:
-            with self.opener.open(Request(url, headers={"User-Agent": "PatentResearch/0.2"}), timeout=20) as response:
+            with self.opener.open(Request(url, data=data, headers={"User-Agent": "PatentResearch/0.3", **(headers or {})}), timeout=20) as response:
                 data = response.read(8_000_001)
             if len(data) > 8_000_000:
                 raise SourceError("Response exceeds 8 MB; content was not imported")
@@ -96,7 +100,7 @@ class EuropePMC:
         self.name = f"Europe PMC {self.source}"
         self.transport = transport or PublicTransport()
 
-    def search(self, query, limit=5):
+    def search(self, query, limit=5, *, page=1, cursor="*", date_from="", date_to="", open_access_only=False):
         if not 1 <= limit <= 10:
             raise ValueError("Source limit must be 1–10")
         # Literal tokens prevent query syntax from overriding the source boundary.
@@ -104,8 +108,13 @@ class EuropePMC:
         if not terms:
             raise SourceError("No searchable query terms")
         expression = " AND ".join('"' + t + '"' for t in terms)
-        params = urlencode({"query": f"({expression}) AND SRC:{self.source}",
-                            "format": "json", "resultType": "core", "pageSize": limit})
+        expression = f"({expression}) AND SRC:{self.source}"
+        if date_from or date_to:
+            expression += f" AND FIRST_PDATE:[{date_from or '1000-01-01'} TO {date_to or '9999-12-31'}]"
+        if open_access_only and self.kind == 'paper':
+            expression += " AND OPEN_ACCESS:Y"
+        params = urlencode({"query": expression, "format": "json", "resultType": "core",
+                            "pageSize": limit, "cursorMark": cursor})
         try:
             payload = json.loads(self.transport.get(BASE + "/search?" + params))
             if "errMsg" in payload or "error" in payload:
@@ -129,7 +138,8 @@ class EuropePMC:
                     row.get("pmcid", "") if row.get("isOpenAccess") == "Y" and self.kind == "paper" else ""))
             return documents, {"source": self.name, "kind": self.kind, "query_sent": params,
                                "total_hits": int(payload["hitCount"]), "returned": len(documents),
-                               "limit": limit, "status": "ok", "error": None}
+                               "limit": limit, "status": "ok", "error": None,
+                               "next_cursor": payload.get("nextCursorMark") if len(rows) == limit else None}
         except (ValueError, KeyError, TypeError, AttributeError):
             raise SourceError("Source returned invalid search data") from None
 
@@ -150,7 +160,7 @@ class EuropePMC:
             if not text:
                 raise SourceError("No article body in accessible XML; abstract retained")
             document.text = text
-            document.content_scope = "full_text"
+            document.content_scope = "body_text"
             document.fulltext_url = url
             document.notes = ["Complete XML body text extracted; figures, tables layout, references and supplements are not reconstructed."]
         except SourceError as exc:

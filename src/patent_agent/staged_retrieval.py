@@ -48,7 +48,7 @@ class LocalRanker:
         texts, ids = map(list, zip(*usable))
         if self.method == "bm25":
             return bm25_top_k(query, texts, ids, top_k=len(ids))
-        vectors = cached_embeddings(self.client, texts + [INSTRUCTION + query], self.cache_path,
+        vectors = cached_embeddings(self.client, texts + [self.generation["query_instruction"] + query], self.cache_path,
                                     self.generation, batch_size=self.batch_size)
         return cosine_top_k(vectors[-1], vectors[:-1], ids, top_k=len(ids))
 

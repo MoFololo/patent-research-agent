@@ -4,21 +4,29 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from datetime import datetime, timezone
+import os
 from uuid import uuid4
 
 from patent_agent.bm25 import bm25_top_k, tokenize
 from patent_agent.documents import normalize_with_spans
-from patent_agent.generation import GenerationClient, GenerationError, validate_analysis
+from patent_agent.generation import GenerationClient, GenerationError, CitationError, validate_analysis
 from patent_agent.online_sources import EuropePMC, SourceError
 from patent_agent.output import write_reports
+from patent_agent.additional_sources import Crossref, EPO
+from patent_agent.online_options import OnlineOptions
+from patent_agent.online_store import library
+from patent_agent.staged_retrieval import LocalRanker
+from patent_agent.embedding_client import EmbeddingClient, EmbeddingClientError
+from patent_agent.errors import CacheError
 
 LIMITATIONS = [
     "Public/fictional questions only. No automatic redaction or confidential-invention approval exists.",
-    "Europe PMC MED papers and PAT biological patent abstracts only; not a comprehensive global patent search.",
-    "At most 5 results per source by provider relevance; all literal query terms are ANDed. No date filter or pagination.",
-    "Full text means extracted open-access XML body, not the original PDF; absence of full text is recorded per document.",
+    "Search is bounded to the configured sources/queries/pages, not a comprehensive global patent search.",
+    "Actual queries, date filters, page numbers and failures are recorded; no filters are automatically relaxed.",
+    "body_text means extracted XML body; patent_sections means claims/description. Neither is a complete original document.",
     "BM25 scores rank lexical overlap; they are not confidence, factual reliability or proven technical relevance.",
-    "Only the top 8 positive-score chunks (maximum 2 per document) are supplied to generation; other content remains saved.",
+    "At most 8 chunks, maximum 2 per document, reach generation; BM25 requires positive overlap, embedding uses cosine ranking without a relevance threshold.",
     "Citation checks validate IDs and exact quote substrings only, not semantic entailment, completeness or factual accuracy.",
     "Generated observations require human review. No patentability, validity, infringement or other legal determination is made.",
 ]
@@ -41,7 +49,7 @@ def pack_documents(documents):
     return unique, duplicates
 
 
-def select_evidence(query, documents):
+def select_evidence(query, documents, *, retriever="bm25", client=None, cache_path=None):
     chunks = []
     for doc in documents:
         if doc["content_scope"] == "metadata":
@@ -53,20 +61,23 @@ def select_evidence(query, documents):
             if tokenize(text[start:end]):
                 chunks.append({"document_id": doc["document_id"], "source_start": a, "source_end": b,
                                "excerpt": doc["text"][a:b], "content_hash": doc["content_hash"],
-                               "content_scope": doc["content_scope"], "source_url": doc["source_url"]})
+                               "content_scope": doc["content_scope"], "source_url": doc["source_url"],
+                               "origin": doc.get("origin", "current_search"), "fetched_at": doc["fetched_at"]})
             if end == len(text):
                 break
     if not chunks:
         return [], 0
-    ranked = bm25_top_k(query, [c["excerpt"] for c in chunks], [str(i) for i in range(len(chunks))], top_k=len(chunks))
+    ranker = LocalRanker(retriever, client=client, cache_path=cache_path,
+                         generation={"pipeline": "online-public-v2", "query_instruction": "Instruct: Retrieve relevant public paper and patent evidence.\nQuery: "})
+    ranked = ranker.rank(query, [c["excerpt"] for c in chunks], [str(i) for i in range(len(chunks))])
     evidence, counts = [], {}
     for result in ranked:
         chunk = chunks[int(result.patent_id)]
         key = chunk["document_id"]
-        if result.score <= 0 or counts.get(key, 0) >= 2:
+        if (retriever == "bm25" and result.score <= 0) or counts.get(key, 0) >= 2:
             continue
         counts[key] = counts.get(key, 0) + 1
-        evidence.append({**chunk, "citation_id": f"E{len(evidence) + 1}", "score": result.score})
+        evidence.append({**chunk, "citation_id": f"E{len(evidence) + 1}", "score": result.score, "retrieval_method": retriever})
         if len(evidence) == 8:
             break
     return evidence, len(chunks)
@@ -82,19 +93,23 @@ def literal(value):
 
 def render_online(report):
     lines = ["# Public research report", "", "## Research question", literal(report["query"]),
-             "", "## Search scope", "Europe PMC MED papers and EPO/PAT biological patent abstracts; 5 results per source."]
+             "", "## Search scope", literal(json.dumps(report.get("configuration", {"legacy": "Europe PMC; 5 results/source"})))]
     for source in report["searches"]:
         lines.append(f"- {source['source']}: {source['status']}; returned {source.get('returned', 0)}; "
                      f"total hits {source.get('total_hits', 'unknown')}; {source.get('error') or 'no search error'}")
-    lines += ["", "## Related papers and patents"]
+    for plan in report.get("query_plan", []):
+        lines.append(f"{plan['query_id']}: {literal(plan['search_text'])} ({plan['method']})")
+    for search in report["searches"]:
+        lines.append(literal(json.dumps(search, ensure_ascii=False)))
+    lines += ["", "## Retrieved or scanned papers and patents (unverified candidates)"]
     for doc in report["documents"]:
         lines += [f"- {literal(doc['title'])} — {doc['kind']}, {doc['content_scope']}",
                   f"  Source: {doc['source_url']}; ID: {literal(doc['source_id'])}",
                   f"  Creators: {literal(doc['creators'] or 'not supplied')}; date: {literal(doc['date'] or 'not supplied')}",
-                  f"  Retrieved: {doc['fetched_at']}; SHA-256: {doc['content_hash']}",
+                  f"  Retrieved: {doc['fetched_at']}; origin: {doc.get('origin', 'current_search')}; SHA-256: {doc['content_hash']}",
                   "  " + literal(" ".join(doc["notes"]))]
     lines += ["", "## Evidence-based findings", literal(report["generation"]["status"]), literal(report["generation"]["message"])]
-    for key, heading in (("findings", "Findings"), ("differences", "Differences and gaps"), ("limitations", "Analysis limitations")):
+    for key, heading in (("findings", "Source-reported facts (not independently verified)"), ("differences", "Model comparisons and inferences"), ("limitations", "Missing material and unverified questions")):
         lines += ["", "### " + heading]
         if not report["analysis"]:
             lines.append("No synthesized analysis generated.")
@@ -108,53 +123,135 @@ def render_online(report):
         lines += [f"### {e['citation_id']} · {e['content_scope']}",
                   f"{e['source_url']} · saved text offsets [{e['source_start']}, {e['source_end']})",
                   f"Document: {e['document_id']} · SHA-256: {e['content_hash']}", literal(e["excerpt"])]
+    lines += ["", "## Generation and retrieval validation", literal(json.dumps(report["generation"])), literal(json.dumps(report.get("retrieval", {})))]
     lines += ["", "## Limitations"] + ["- " + x for x in report["limitations"]]
     return "\n\n".join(lines) + "\n"
 
 
-def run_online(*, query, public_query, root=None, sources=None, generator=None, progress=lambda stage: None):
+def run_online(*, query, public_query, root=None, sources=None, generator=None, progress=lambda stage: None,
+               options=None, run_id=None, embedding_client=None):
     if public_query is not True or not isinstance(query, str) or not 1 <= len(query.strip()) <= 4000:
         raise ValueError("Explicit public-content acknowledgement and a 1–4000 character question required")
     root = root or Path.cwd() / "artifacts" / "online"
-    # Only a dedicated artifacts subtree may hold newly collected material.
     if not root.resolve().is_relative_to((Path.cwd() / "artifacts").resolve()):
         raise ValueError("Online storage must be within artifacts/")
-    sources = sources if sources is not None else [EuropePMC("paper"), EuropePMC("patent")]
+    options = options or OnlineOptions()
+    plan = options.plan(query)
+    from uuid import UUID
+    run_id = str(UUID(run_id)) if run_id else str(uuid4())
+    factories = {"europe_pmc": lambda: EuropePMC("paper"), "europe_pat": lambda: EuropePMC("patent"),
+                 "crossref": Crossref, "epo": EPO}
+    sources = sources if sources is not None else [factories[key]() for key in options.sources]
     searches, pending, documents = [], [], []
     progress("search")
-    for source in sources:
-        try:
-            found, search = source.search(query, limit=5)
-            pending.extend((source, d) for d in found)
-            searches.append(search)
-        except SourceError as exc:
-            searches.append({"source": source.name, "kind": source.kind, "status": "failed", "error": str(exc), "returned": 0})
+    if options.mode == "online":
+        for item in plan:
+            for source in sources:
+                cursor = "*"
+                for page in range(1, options.pages + 1):
+                    context = {"query_id": item["query_id"], "search_text": item["search_text"], "page": page,
+                               "date_from": options.date_from, "date_to": options.date_to,
+                               "page_size": options.page_size, "open_access_only_epmc": options.open_access_only}
+                    try:
+                        found, search = source.search(item["search_text"], limit=options.page_size, page=page,
+                            cursor=cursor, date_from=options.date_from, date_to=options.date_to,
+                            open_access_only=options.open_access_only)
+                        pending.extend((source, d) for d in found)
+                        searches.append({**search, **context, "result_ids": [d.source_id for d in found]})
+                        cursor = search.get("next_cursor")
+                        if not cursor:
+                            break
+                    except SourceError as exc:
+                        searches.append({"source": source.name, "kind": source.kind, "status": "failed",
+                                         "error": str(exc), "returned": 0, **context})
+                        break
     progress("fetch")
+    fetched = set()
     for source, document in pending:
+        identity = (document.source, document.source_id)
+        if identity in fetched:
+            continue
+        fetched.add(identity)
         try:
             documents.append(source.fetch(document))
         except SourceError as exc:
             document.notes.append(str(exc))
             documents.append(document)
     records, duplicates = pack_documents(documents)
-    # Immutable content-addressed library snapshots; a run also stores all records.
     for row in records:
         filename = root / "library" / (row["document_id"] + "-" + row["content_hash"] + ".json")
         if not filename.exists():
             write_reports([(filename, json.dumps(row, ensure_ascii=False, indent=2))], root=root)
+        row["origin"] = "current_search"
+    unreadable = 0
+    library_excluded = 0
+    if options.mode == "library":
+        records, unreadable = library(root)
+        selected_names = {factories[key]().name for key in options.sources}
+        retained = []
+        for row in records:
+            day = row.get("date", "")
+            if len(day) == 8 and day.isdigit():
+                day = day[:4] + "-" + day[4:6] + "-" + day[6:]
+            excluded = row["source"] not in selected_names
+            if options.date_from or options.date_to:
+                try:
+                    from datetime import date
+                    date.fromisoformat(day)
+                    excluded |= bool(options.date_from and day < options.date_from or options.date_to and day > options.date_to)
+                except (ValueError, TypeError):
+                    excluded = True
+            if options.open_access_only and row["source"] == "Europe PMC MED" and not row.get("fulltext_id"):
+                excluded = True
+            if excluded:
+                library_excluded += 1
+            else:
+                retained.append(row)
+        records = retained
+        for row in records:
+            row["origin"] = "historical_library"
     progress("retrieval")
-    evidence, chunk_count = select_evidence(query, records)
+    retrieval = {"method": options.retriever, "status": "ok", "error": None, "unreadable_library_records": unreadable, "library_filter_excluded": library_excluded}
+    evidence, chunk_count = [], 0
+    try:
+        client = embedding_client
+        if options.retriever == "embedding":
+            if client is None:
+                url, model = os.getenv("PATENT_EMBEDDING_URL"), os.getenv("PATENT_EMBEDDING_MODEL")
+                if not url or not model:
+                    raise EmbeddingClientError("Explicit PATENT_EMBEDDING_URL and PATENT_EMBEDDING_MODEL required")
+                client = EmbeddingClient(base_url=url, model=model,
+                    expected_dimension=int(os.getenv("PATENT_EMBEDDING_DIMENSION", "2560")))
+            retrieval.update(model=client.model, dimension=client.expected_dimension)
+        evidence, chunk_count = select_evidence(query, records, retriever=options.retriever, client=client,
+                                                cache_path=root / "cache" / (run_id + ".json"))
+    except (EmbeddingClientError, CacheError, ValueError):
+        retrieval.update(status="failed", error="Embedding retrieval unavailable or invalid configuration; no BM25 fallback. Select BM25 explicitly to retry.")
     progress("generation")
     analysis = None
-    generation = {"status": "not_generated", "message": "No positive-score evidence available; synthesis skipped."}
+    generation = {"status": "not_generated", "message": "No selected evidence available; synthesis skipped.",
+                  "configured_model": os.getenv("PATENT_GENERATION_MODEL"), "citation_integrity": "not_checked",
+                  "semantic_correctness": "not_verified"}
     if evidence:
+        client = None
         try:
             client = generator if generator is not None else GenerationClient.configured()
             analysis = validate_analysis(client.generate(query, evidence), evidence)
-            generation = {"status": "generated_citations_checked", "message": "Citation IDs and quotes checked; semantic correctness unverified."}
+            metadata = getattr(client, "last_metadata", {})
+            if not isinstance(metadata, dict):
+                metadata = {}
+            generation.update(metadata, status="generated_citations_checked", citation_integrity="passed",
+                              message="Citation IDs and quotes checked; semantic correctness unverified.")
         except GenerationError as exc:
+            metadata = getattr(client, "last_metadata", {})
+            if isinstance(metadata, dict):
+                generation.update(metadata)
             generation["message"] = str(exc)
-    report = {"schema_version": "online-1", "run_id": str(uuid4()), "query": query.strip(),
+            if isinstance(exc, CitationError):
+                generation["citation_integrity"] = "failed"
+    report = {"schema_version": "online-2", "run_id": run_id, "query": query.strip(),
+              "created_at": datetime.now(timezone.utc).isoformat(), "configuration": options.record(),
+              "query_plan": plan, "retrieval": retrieval,
               "public_query_confirmed": True, "searches": searches, "documents": records,
               "duplicates": duplicates, "chunk_count": chunk_count, "evidence": evidence,
               "generation": generation, "analysis": analysis, "limitations": LIMITATIONS}

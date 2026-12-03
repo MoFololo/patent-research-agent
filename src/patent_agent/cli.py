@@ -54,7 +54,17 @@ def _parser() -> argparse.ArgumentParser:
     online = sub.add_parser("online", help="Search Europe PMC MED papers and PAT patents (public queries only)")
     online.add_argument("--query", required=True)
     online.add_argument("--public-query", action="store_true", required=True,
-                        help="Confirm sending this public query to Europe PMC")
+                        help="Confirm sending reviewed public queries to the selected sources")
+    online.add_argument("--sources", nargs="+", choices=("europe_pmc", "europe_pat", "crossref", "epo"),
+                        default=["europe_pmc", "europe_pat", "crossref", "epo"])
+    online.add_argument("--search-query", action="append", default=[], help="Reviewed query; repeat up to three times")
+    online.add_argument("--pages", type=int, default=1)
+    online.add_argument("--page-size", type=int, default=5)
+    online.add_argument("--date-from", default="")
+    online.add_argument("--date-to", default="")
+    online.add_argument("--open-access-only", action="store_true", help="Filter Europe PMC papers to OA; other sources unchanged")
+    online.add_argument("--retriever", choices=("bm25", "embedding"), default="bm25")
+    online.add_argument("--mode", choices=("online", "library"), default="online")
     research = sub.add_parser("research", help="Generate a public candidate report")
     demo = sub.add_parser("demo", help="Run three offline public queries")
     for child in (research, demo):
@@ -104,7 +114,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "online":
             from patent_agent.online import run_online
-            result = run_online(query=args.query, public_query=args.public_query)
+            from patent_agent.online_options import OnlineOptions
+            try:
+                options = OnlineOptions(sources=tuple(args.sources), queries=tuple(args.search_query), pages=args.pages,
+                    page_size=args.page_size, date_from=args.date_from, date_to=args.date_to,
+                    open_access_only=args.open_access_only, retriever=args.retriever, mode=args.mode)
+                options.plan(args.query)
+            except ValueError:
+                raise ConfigurationError() from None
+            result = run_online(query=args.query, public_query=args.public_query, options=options)
             print(json.dumps({"run_id": result["run_id"], "documents": len(result["documents"]),
                               "evidence": len(result["evidence"]), "generation": result["generation"],
                               "sources": [{"source": s["source"], "status": s["status"]} for s in result["searches"]]}))
