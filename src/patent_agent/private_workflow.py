@@ -115,9 +115,13 @@ class PrivateWorkflow:
         client = self.client()
         options = OnlineOptions(**draft['approved_review']['envelope']['options'])
         invention = draft['invention']
+        context = {'invention': invention, 'features': draft['features'],
+                   'approval': draft['approved_review'], 'proposal_model': draft['model']}
         class OriginalContext:
             def generate(self, _query, evidence):
-                return client.generate(invention, evidence)
+                analysis = client.generate(invention, evidence)
+                context['feature_coverage'] = client.assess_features(draft['features'], evidence)
+                return analysis
             @property
             def last_metadata(self):
                 return client.last_metadata
@@ -129,6 +133,5 @@ class PrivateWorkflow:
                             root=self.root, options=options, generator=OriginalContext(),
                             progress=progress, run_id=draft['run_id'],
                             local_retrieval_query=invention,
-                            private_context={'invention': invention, 'features': draft['features'],
-                                             'approval': draft['approved_review'], 'proposal_model': draft['model']})
+                            private_context=context)
         return report

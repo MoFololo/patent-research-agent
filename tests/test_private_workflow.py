@@ -27,6 +27,9 @@ class LocalModel:
     def propose(self, invention):
         assert SECRET in invention
         return {'features': ['Local insulin pump control'], 'queries': ['insulin delivery']}
+    def assess_features(self, features, evidence):
+        return [{'feature_index': i, 'status': 'insufficient_evidence',
+                 'text': 'Fixture coverage only', 'citations': []} for i in range(len(features))]
     def generate(self, invention, evidence):
         assert SECRET in invention
         return {section: [{'text': 'Fixture observation for privacy testing only', 'citations': [

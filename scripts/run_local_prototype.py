@@ -79,4 +79,5 @@ print(json.dumps(summary, indent=2))
 assert all(counts.values()), 'Acceptance incomplete: paper and patent sources both required'
 assert report['generation']['status'] == 'generated_citations_checked', 'Acceptance incomplete: real model analysis required'
 validate_analysis(report['analysis'], report['evidence'])
+assert len(report['private_context'].get('feature_coverage', [])) == len(d['features']), 'Acceptance incomplete: per-feature model assessment required'
 print('REAL MODEL AND SOURCE FLOW PASSED; semantic review still required')

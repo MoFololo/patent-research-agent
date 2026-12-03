@@ -115,6 +115,12 @@ def render_online(report):
             lines.append("No synthesized analysis generated.")
         else:
             for claim in report["analysis"][key]:
+                cited = {e['citation_id']: e for e in report['evidence']}
+                scopes = {cited[c['id']]['content_scope'] for c in claim['citations']}
+                scope = ('obtained abstract(s)' if scopes == {'abstract'} else
+                         'obtained excerpts (' + ', '.join(sorted(scopes)) + ')')
+                lines.append('Scope of this observation: ' + scope +
+                             '; full source content and absence of unmentioned features are not established.')
                 lines.append("- " + literal(claim["text"]))
                 for citation in claim["citations"]:
                     lines.append(f"  [{citation['id']}] “{literal(citation['quote'])}”")
@@ -131,6 +137,19 @@ def render_online(report):
         lines += ['', '## Original invention (private)', literal(context['invention']),
                   '', '## Invention technical features (local model proposal)']
         lines += ['- ' + literal(x) for x in context['features']]
+        lines += ['', '## Feature evidence coverage (local model; meaning unverified)',
+                  'Comparisons are limited to obtained excerpts. Patent abstracts do not establish the contents of full claims or descriptions. Not retrieved does not mean absent from prior art.']
+        coverage = {row['feature_index']: row for row in context.get('feature_coverage', [])}
+        for index, feature in enumerate(context['features']):
+            row = coverage.get(index)
+            lines.append(f"### F{index + 1}: {literal(feature)}")
+            if row:
+                lines.append('Scope: obtained evidence excerpts only; full patent content unknown.')
+                lines.append(row['status'] + ': ' + literal(row['text']))
+                for citation in row['citations']:
+                    lines.append(f"[{citation['id']}] “{literal(citation['quote'])}”")
+            else:
+                lines.append('insufficient_evidence: No validated model coverage assessment available.')
         lines += ['', '## Disclosure approval', literal(json.dumps(context['approval'], ensure_ascii=False))]
     return "\n\n".join(lines) + "\n"
 

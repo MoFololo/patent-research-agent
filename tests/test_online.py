@@ -126,6 +126,28 @@ class OnlineTests(unittest.TestCase):
         with self.assertRaises(GenerationError):
             validate_analysis(value, evidence)
 
+    def test_feature_coverage_rejects_missing_features_and_invented_quotes(self):
+        client = GenerationClient('http://127.0.0.1:8003/v1', 'test-chat')
+        evidence = [{'citation_id': 'E1', 'excerpt': 'Pump clock adjustment.'}]
+        valid = {'coverage': [
+            {'feature_index': 0, 'status': 'related_evidence', 'text': 'Obtained abstract describes clock adjustment.',
+             'citations': [{'id': 'E1', 'quote': 'clock adjustment'}]},
+            {'feature_index': 1, 'status': 'insufficient_evidence', 'text': 'Cooling mechanism unknown.', 'citations': []}]}
+        with patch.object(client, 'complete', return_value=valid):
+            self.assertEqual(len(client.assess_features(['clock adjustment', 'cooling'], evidence)), 2)
+        for mutation in ('missing', 'quote', 'duplicate', 'uncited'):
+            bad = copy.deepcopy(valid)
+            if mutation == 'missing':
+                bad['coverage'].pop()
+            elif mutation == 'quote':
+                bad['coverage'][0]['citations'][0]['quote'] = 'fabricated cooling evidence'
+            elif mutation == 'duplicate':
+                bad['coverage'][1]['feature_index'] = 0
+            else:
+                bad['coverage'][0]['citations'] = []
+            with patch.object(client, 'complete', return_value=bad), self.assertRaises(GenerationError):
+                client.assess_features(['clock adjustment', 'cooling'], evidence)
+
     def test_generation_unavailable_and_invalid(self):
         generator = Mock(); generator.generate.side_effect = GenerationError('Local generation unavailable')
         report = self.run_report(generator=generator)
