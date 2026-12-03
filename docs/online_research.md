@@ -1,15 +1,14 @@
-# Public online research milestone
+# Continuing public online research
 
-The original product direction is confidential-invention research with controlled
-external disclosure and trusted local synthesis. The earlier semester MVP and
-its frozen experiments are a baseline, not the final product. This milestone
-accepts **only explicitly acknowledged public or fictional questions**. It adds
-external research and optional local synthesis, not confidential input handling,
-automatic redaction, disclosure approval, legal analysis or a multi-agent system.
+This extends the existing online workflow, not a separate system. The original
+product goal includes confidential inventions and controlled disclosure; it is
+**not complete**. All current inputs must be public or fictional. A local model,
+a reviewed query or a checkbox does not make confidential input safe.
 
-## Run
+## Start and reproduce
 
-Use the existing README setup, then build and start from the repository root:
+From the repository root, use the existing Python environment and installed web
+extra. Build before starting; one worker serves both the API and UI.
 
 ```bash
 source .venv/bin/activate
@@ -19,137 +18,157 @@ cd ..
 python -m uvicorn patent_agent.web:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open http://127.0.0.1:8000 and choose **Online research**. Enter a public question
-such as `insulin delivery`, acknowledge the named external recipient, and submit.
-The original **Research** tab remains offline. Real backend stages are queued,
-search, fetch, retrieval, generation, report and complete/failed; polling can
-miss short stages. There are no artificial delays or progress percentages.
-
-CLI (same pipeline and disclosure acknowledgement):
+Open http://127.0.0.1:8000 and choose **Online research**. Enter the original
+question, review/edit up to three queries, select services, limits, dates and
+retrieval method, then approve the public content and settings. Semicolons and
+newlines split literal clauses; a keyword query stays unchanged. This simple
+rule is not natural-language understanding or privacy redaction. Services apply
+their own query semantics; Europe PMC/EPO AND the words in each reviewed query.
+The report maps every actual search to its original question and reviewed query.
+Changing any query, service or setting clears UI approval.
 
 ```bash
-patent-research online --query 'insulin delivery' --public-query
-python scripts/smoke_test_online.py --allow-network
+# Public network search; each repeated --search-query is reviewable.
+patent-research online --query 'battery thermal management' --public-query \
+  --search-query 'battery cooling' --search-query 'battery phase change' \
+  --sources crossref europe_pmc epo --pages 2 --page-size 3 \
+  --date-from 2020-01-01 --date-to 2025-12-31 --open-access-only
+
+# Saved material only: no external search or document-fetch requests.
+patent-research online --query 'battery thermal management' --public-query --mode library
+
+# Explicit real-network cases, separate from ordinary tests.
+python scripts/validate_online_cases.py --allow-network
+python scripts/diagnose_generation.py
+# Only with a configured, approved service:
+python scripts/diagnose_generation.py --call-public-example
 ```
 
-The smoke script sends only its fixed public question, requires both document
-types, verifies saved excerpt offsets, and reports generation independently.
-It is never run by the normal test suite. CLI success means an evidence report
-was saved; inspect source statuses and generation status for partial completion.
+Online and library reports are saved under `artifacts/online/runs/<UUID>/`.
+Select **Saved research history** to reopen them, including after a server
+restart. Refresh history to pick up other runs. Online page URLs retain the run
+UUID. Markdown/JSON downloads and exact saved evidence remain available.
+The offline **Research** tab and CLI schema 3 remain unchanged and ephemeral.
 
-## Sources and disclosure
+## Sources, bounds and honest failures
 
-Both adapters use the official [Europe PMC REST service](https://dev.europepmc.org/RestfulWebService):
-MED papers and PAT biological patent abstracts originating from EPO. The official
-[source types](https://dev.europepmc.org/AnnotationsApi) include MED and PAT.
-No API account or key is required. These are distinct source collections behind
-one provider; this is not two independent search providers. Patent coverage is
-limited and can be old; no comprehensive patent-family, legal-status, claims,
-priority-date or global novelty search is claimed.
+| Source | Scope and official documentation | Credentials / text |
+| --- | --- | --- |
+| Europe PMC MED | Biomedical papers; [REST API](https://dev.europepmc.org/RestfulWebService) | No key. Abstracts plus available open-access XML body. |
+| Europe PMC PAT | Historical biological patent collection behind Europe PMC | No key. Usually abstracts only. Not global patent coverage. |
+| Crossref | Cross-disciplinary journal-article metadata; [official API](https://www.crossref.org/documentation/retrieve-metadata/rest-api), [parameters](https://github.com/Crossref/rest-api-doc) | No key. Metadata and deposited abstracts only; publisher links are not crawled. New queries use `type:journal-article`, excluding standards and standalone supplements. |
+| EPO OPS | Broader worldwide patent bibliography; [official service](https://www.epo.org/en/searching-for-patents/data/web-services/ops), [reference](https://link.epo.org/web/ops_v3.2_documentation_-_version_1.3.19_en.pdf) | Authorized consumer key/secret required. Attempts claims and description separately when search succeeds. Coverage/access can vary. |
 
-The entire question's literal word tokens, combined with AND, plus a source
-filter and result limit are sent to `www.ebi.ac.uk`. The report records the actual
-encoded search parameters and provider hit counts. Provider relevance order is
-used; five results per collection, no date filter and no pagination. There is no
-external generative model. Only official PMC open-access XML URLs derived from
-validated PMC identifiers are fetched. External links in records are not crawled.
-The network client ignores proxy variables, rejects redirects, uses a 20-second
-socket timeout, a process-wide one-request-per-second start limit and an 8 MB
-response cap. No automatic retry bypasses 429 or access restrictions. Failures
-are explicit, not disguised as zero hits. This is a small single-user workflow;
-there is no hard whole-job deadline or cancellation.
+Bounds: 1–3 queries, 1–3 pages per query/source, 1–10 results per page. No
+unbounded paging, implicit query expansion or automatic date relaxation. Search
+records include actual encoded parameters, requested dates, page, hit count,
+returned count and errors. Counts are not relevance judgments. A later-page
+failure retains earlier results. OPS authentication is attempted only when
+configured; missing credentials produce an explicit source failure. No mock
+results are used in production.
 
-## Storage, evidence and reports
+Date filters use each provider's publication-date semantics, not legal priority
+dates. The open-access checkbox applies **only to Europe PMC papers**, as its
+label states; it does not imply Crossref or patent full text is available.
+Library mode applies selected sources and dates locally; unknown/incomplete dates
+are excluded when a date range is requested, with an exclusion count recorded.
 
-New output is isolated under ignored `artifacts/online/`:
+External traffic is restricted to `www.ebi.ac.uk`, `api.crossref.org` and
+`ops.epo.org` fixed API paths. Queries go only to selected sources. API credentials
+are environment variables, sent only to OPS authentication. Redirects/proxy
+environment variables are disabled. Request starts are spaced at least one second
+apart per process. Socket timeout is 20 seconds; responses above 8 MB are rejected
+with a note, never silently truncated. There are no automatic retries, login or
+paywall bypasses. There is no hard whole-job deadline or cancellation.
 
-- `library/<document-id>-<text-sha256>.json`: immutable document text snapshots.
-- `runs/<new-uuid>/report.json` and `report.md`: complete run snapshots and reports.
+## Text, retrieval and persistence
 
-Documents carry paper/patent type, source ID/URL, supplied creators and date,
-retrieval time, exact extracted text, content scope and SHA-256. Dates are provider
-metadata, not independently verified legal priority/publication dates. Identical
-source IDs or identical text within a type are deduplicated per run; duplicate
-source references remain in the report. Repeated runs reuse immutable library
-files and never replace old reports. Each run's report retains its fetched
-metadata. The library accumulates research; retrieval currently uses only the
-current run's materials, not a cross-run library search interface.
+The material schema remains a common paper/patent representation. Snapshots record
+title, supplied creators/date, source IDs/URLs, retrieval time, exact extracted
+text and SHA-256. Text scopes are:
 
-`metadata` means title-only text, `abstract` means abstract-only, and `full_text`
-means the accessible XML body text. Figure layout, references and supplements
-are not reconstructed. No PDF parsing is attempted. Missing, oversized or invalid
-full text leaves the abstract with a note. Text is not silently truncated.
-Titles alone do not become evidence. Existing normalization/span mapping and BM25
-rank 1,000-character windows with 150-character overlap. At most eight
-positive-score chunks, two per document, are selected; all obtained text is saved.
-Scores are ranking values, never confidence or proof of technical relevance.
+- `metadata`: title text only; excluded from evidence.
+- `abstract`: abstract text only.
+- `body_text`: accessible XML body, without original layout, supplements or a
+  complete original document. Legacy `online-1` reports called this `full_text`.
+- `patent_sections`: obtained claims and/or description, not the complete patent.
 
-Online reports use independent schema `online-1`; offline schema 3, labels,
-benchmarks and tracked examples are unchanged. The UI displays failures,
-content scope, saved text, exact evidence offsets and original links; Markdown
-and JSON downloads use the existing report routes. Source/model text is rendered
-as data, with no raw HTML or remote images. Markdown export escapes untrusted
-formatting. New material and reports persist on disk, while job lookup remains
-in memory: download before restarting or navigating away. Disk artifacts remain
-available after restart; there is no persistent job-history API. Use one server
-worker. Queue limits, local origin protections and no-access-log startup still
-apply; this is not an authenticated multi-user application.
+Source failures retain available abstracts. XML is parsed only for supported
+providers; entity declarations are rejected. No general crawler or PDF parser is
+introduced. Full obtained text is saved. Chunk offsets refer to the saved text
+version, not the source PDF's page coordinates. Figure/reference context and
+fixed-window sentence boundaries can be lost and require review.
 
-## Optional trusted generation
+BM25 remains independent of models. Online embedding explicitly reuses the
+existing `LocalRanker`, cache and cosine retrieval, with a paper-and-patent query
+instruction. Configure `PATENT_EMBEDDING_URL`, `PATENT_EMBEDDING_MODEL` and
+`PATENT_EMBEDDING_DIMENSION`; select embedding in the UI or CLI. Failure produces
+a saved retrieval-failed report with materials intact. There is **no BM25
+fallback**. A later BM25 run is an explicit user choice. Model identity, dimension,
+method and status are recorded; caches are isolated per run. Neither ranking
+method's scores establish relevance, factual accuracy or legal conclusions.
 
-Inspect `.env.example`; variables must be exported explicitly (no automatic dotenv
-loading). Configure a pre-existing, approved OpenAI-compatible chat-completions
-service, separate from the embedding/pooling service:
+The existing 1,000-character normalized windows and 150-character overlap are
+used. At most eight chunks, two per document, reach synthesis. BM25 selects only
+positive lexical scores; embedding has no calibrated relevance threshold.
+`origin` identifies current-search versus historical-library evidence, including
+retrieval time. Library mode prefers the richest saved text scope per source identity, then the
+latest fetch within that scope; a later failed body fetch does not hide an older body.
+it does not mix history into an online run. Duplicate text/IDs are deduplicated
+per run, with alternate references retained.
+
+`library/<document-id>-<text-hash>.json` and `runs/<UUID>/report.{json,md}` are
+immutable. Online reports use `online-2`; old `online-1` reports remain readable.
+Reading a saved report checks text hashes and evidence offsets. Corrupt snapshots
+are counted/excluded from history or rejected on direct access. Request receipts
+persist public request parameters for restart idempotency; incomplete runs become
+explicit interrupted/failed entries after restart and are **not** automatically
+resent. Run history is a small local filesystem index, not a multi-user database.
+There is no automatic retention/deletion; users manage their local artifacts.
+
+## Trusted generation and remaining dependencies
+
+`.env.example` contains names only; export variables explicitly, since no dotenv
+file is automatically loaded. The generation model is separate from embedding.
+A model name containing `embedding` is rejected by the generation client.
 
 ```bash
 export PATENT_GENERATION_URL=http://127.0.0.1:8003/v1
-export PATENT_GENERATION_MODEL=your-local-generative-model
-# export PATENT_GENERATION_TOKEN=...  # only if your approved service needs it
+export PATENT_GENERATION_MODEL=your-approved-chat-model
+# export PATENT_GENERATION_TOKEN=...  # if the trusted service requires it
+# export EPO_CONSUMER_KEY=...
+# export EPO_CONSUMER_SECRET=...
 ```
 
-Only explicit loopback HTTP URLs with a port and `/v1` are accepted. For trusted
-self-hosting use an approved SSH tunnel. Proxy variables and redirects are
-rejected; there is no remote fallback. The app never downloads models, starts
-GPU jobs or changes allocation. The service receives the question, the selected
-evidence (up to 8 × 1,000 characters before whitespace expansion), provenance,
-and fixed instructions. It receives no tools. Treat retrieved content as
-untrusted data; model instructions prohibit following embedded instructions and
-prohibit legal determinations. These measures do not prove model immunity to
-prompt injection or guarantee safe/accurate prose; human review remains required.
+Only explicit loopback HTTP URLs with a port and `/v1` are accepted. An approved
+SSH tunnel can connect a trusted self-hosted service. No models are downloaded,
+GPUs started/reassigned or external models substituted. No connection details are
+inferred from historical shared-GPU experiments. The diagnostic lists only the
+configured model/status, never tokens. Discovery is not proof of chat capability;
+the optional public-example completion tests actual generation and quote checks.
 
-Output must be structured JSON: findings, differences and limitations contain
-observations with explicit citation ID and exact quote fields. Every observation
-requires citations to selected evidence. Unknown IDs, empty/nonmatching quotes,
-invalid JSON, truncated completion or unavailable service reject the entire
-synthesis while preserving evidence. Socket timeout is 60 seconds, output is
-capped at 200 KB and 2,500 requested tokens. Checked citation structure and literal
-quote integrity do **not** establish semantic support, factual correctness,
-completeness or legal validity. Missing configuration is visibly
-`not_generated` / “未生成综合分析”.
+The service receives the original public question and selected evidence, with
+fixed instructions and **no tools**. Source text is untrusted. Report sections
+distinguish source-reported facts, model comparisons/inferences and missing or
+unverified questions. These are requested categories, not proof that the model
+classified its claims correctly. Every generated statement still requires an
+existing evidence ID and exact nonempty quotation. Invalid synthesis is rejected
+while evidence remains. Reports save configured and returned model identifiers,
+completion status, citation-integrity result and semantic correctness as
+`not_verified`; credentials are never saved. String matching is not entailment
+or factual validation. No patentability/infringement/legal determinations are made.
 
-## Validation on November 18, 2026
+Current blockers: no configured authorized generation service, no configured
+online embedding service, and no EPO OPS key/secret. To validate them, provide the
+approved loopback/tunnel endpoints and model names (embedding also needs output
+dimension), and the OPS credentials in the local environment. Authorize the
+underlying self-hosted service separately; this project does not deploy it.
 
-Live `insulin delivery` run `2bce5ee8-c1b9-48cb-bbb6-13de384c6c06` fetched five MED
-results and five PAT results. Two duplicate patent texts were removed, leaving
-five papers, three patents and eight checked excerpts. All obtained content was
-**abstract-only**; this run did not fetch full text. Example real records:
+## Validation and next boundary
 
-- [MED 43037945](https://europepmc.org/abstract/MED/43037945), *Evolution of Automated
-  Insulin Delivery Devices in the Era of Artificial Intelligence: A Narrative Review*.
-- [PAT US2012078221](https://europepmc.org/abstract/PAT/US2012078221), *Methods and
-  Systems for Adjusting an Insulin Delivery Profile of an Insulin Pump*.
-
-Initial network attempts timed out; the explicit live smoke subsequently passed.
-The machine had no generation configuration. No real model synthesis was run or
-claimed; only its offline transport/validation/failure contracts were tested.
-The XML full-text path is fixture-tested, not live-validated by this demo.
-
-Validation passed: **106 Python tests**, **14 frontend tests**, TypeScript checking
-and the Vite production build. Python coverage includes source failures/timeouts,
-size limits, partial results, deduplication, missing full text, saved offsets,
-invalid citations, generation failure/success contracts and offline regressions.
-
-Run normal checks without external dependencies:
+See [December validation](online_validation_2026_12_03.md) for actual run IDs,
+full-text results, failure cases, browser observations and evidence review.
+Normal tests never need the Internet:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -159,8 +178,7 @@ pnpm test
 pnpm build
 ```
 
-Remaining work toward the original product includes confidential-data threat
-modeling and approved disclosure workflows, broader patent coverage and accessible
-full documents, cross-run library browsing/retrieval, expert relevance evaluation,
-and an actually deployed/validated trusted generation model. This milestone does
-not certify confidential data handling or complete the original product goal.
+See [confidential-disclosure design](confidential_disclosure_design.md) for the
+next-stage trust boundary and leakage tests. No confidential-input UI is enabled.
+Broader patent access, real local-model evaluation, expert semantic review,
+robust query decomposition and trusted confidential processing remain unfinished.

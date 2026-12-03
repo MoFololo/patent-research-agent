@@ -1,7 +1,7 @@
 # Patent Research Agent
 
 **Current product milestone:** public online research is now available alongside
-the offline workbench. Europe PMC MED papers and PAT biological patent abstracts
+the offline workbench. Europe PMC, Crossref journal articles and credential-gated EPO OPS
 are searched, imported, deduplicated and ranked locally; an explicitly configured
 trusted local model can synthesize cited findings. Without it, evidence remains
 available and synthesis is marked not generated. See the [online guide](docs/online_research.md)
@@ -60,8 +60,8 @@ source excerpts, and downloadable reports.
 - **Page unavailable:** check that the server is running. For a 404, run
   `pnpm build` inside `frontend`, then restart the server from the repository root.
   Also rebuild and restart after frontend code changes.
-- **Save results:** download reports before restarting; runs are temporary.
-  Research uses local BM25 and needs no GPU or model service.
+- **Save results:** online and library runs persist and reopen from Saved research history.
+  Offline-tab runs remain temporary. BM25 requires no model service; online search needs network access.
 
 See the [web workbench guide](docs/web_workbench.md) for details, or use the CLI below.
 
@@ -217,7 +217,7 @@ does not log input text or vector values.
 
 - Validated weighted or learned hybrid retrieval beyond fixed RRF
 - Privacy filtering for externally submitted research queries
-- Broader external search beyond Europe PMC MED/PAT
+- Live validation of credential-gated worldwide EPO OPS search
 - Deployment and real-service validation of a trusted local generation model
 - Expert-validated technical/legal interpretation
 
@@ -407,7 +407,10 @@ HANDOFF.md
 The `finite-lifespan-nn/` directory is an unrelated local research project and
 is intentionally excluded through `.gitignore`.
 
-## Recommended Next Milestone
+## Historical semester milestone
+
+The following describes the earlier semester freeze; current continuation and
+remaining work are in [online research](docs/online_research.md).
 
 Complete the final demonstration and project report. Keep benchmark, blind audit,
 adjudication and PatentMatch data frozen. No new verifier labels or tuning are

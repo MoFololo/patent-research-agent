@@ -1,6 +1,17 @@
 # Patent Research Agent — Project Handoff
 
-## Current milestone — November 18, 2026
+## Current continuation — December 3, 2026
+
+The existing online pipeline now supports Crossref journal articles, credential-gated
+EPO OPS search/sections, reviewed query clauses, bounded pages/date filters, optional
+existing embedding retrieval, persistent report/history recovery and local-library
+reuse. XML article bodies were actually retrieved in public biomedical and battery
+cases. Generation and OPS remain blocked by missing authorized configuration.
+See [current guide](docs/online_research.md) and [validation record](docs/online_validation_2026_12_03.md).
+The original confidential-invention goal remains incomplete. Untracked `output/`
+and frozen data must stay untouched. Older entries below are historical.
+
+## Previous milestone — November 18, 2026
 
 Public online research now adds Europe PMC MED/PAT adapters, immutable local
 material snapshots, BM25 evidence and optional trusted loopback synthesis. See
