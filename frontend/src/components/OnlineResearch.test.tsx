@@ -11,7 +11,7 @@ it("requires explicit disclosure acknowledgement and resets it after edits", asy
   expect(button).toBeDisabled();
   await user.type(screen.getByLabelText("Public research question"), "insulin delivery");
   expect(button).toBeDisabled();
-  await user.click(screen.getByRole("checkbox")); expect(button).toBeEnabled();
+  await user.click(screen.getByRole("checkbox", { name: /I confirm/ })); expect(button).toBeEnabled();
   await user.type(screen.getByLabelText("Public research question"), " pump"); expect(button).toBeDisabled();
 });
 it("displays partial failure, saved evidence and missing generation honestly", async () => {
@@ -23,10 +23,21 @@ it("displays partial failure, saved evidence and missing generation honestly", a
   } }));
   vi.stubGlobal("fetch", fetcher); const user = userEvent.setup(); setup();
   await user.type(screen.getByLabelText("Public research question"), "insulin");
-  await user.click(screen.getByRole("checkbox")); await user.click(screen.getByRole("button", { name: "Start online research" }));
+  await user.click(screen.getByRole("checkbox", { name: /I confirm/ })); await user.click(screen.getByRole("button", { name: "Start online research" }));
   await waitFor(() => expect(screen.getByText(/Source timeout/)).toBeInTheDocument());
   expect(screen.getByText(/未生成综合分析/)).toBeInTheDocument();
   expect(screen.getByText("Full text not obtained")).toBeInTheDocument();
   expect(screen.getByText("E1")).toBeInTheDocument();
   expect(fetcher.mock.calls.some(c => c[0] === "/api/online")).toBe(true);
+});
+it("invalidates approval when reviewed queries or recipients change", async () => {
+  const user = userEvent.setup(); setup();
+  await user.type(screen.getByLabelText("Public research question"), "battery cooling; phase change");
+  expect(screen.getByLabelText("Reviewed queries")).toHaveValue("battery cooling\nphase change");
+  await user.click(screen.getByRole("checkbox", { name: /I confirm/ }));
+  await user.click(screen.getByRole("checkbox", { name: "Crossref" }));
+  expect(screen.getByRole("button", { name: "Start online research" })).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /I confirm/ }));
+  await user.type(screen.getByLabelText("Reviewed queries"), " material");
+  expect(screen.getByRole("button", { name: "Start online research" })).toBeDisabled();
 });

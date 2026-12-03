@@ -18,7 +18,7 @@ function initialRun() {
     : null;
 }
 export default function App() {
-  const [page, setPage] = useState<"research" | "about" | "online">("research");
+  const [page, setPage] = useState<"research" | "about" | "online">(() => location.hash.startsWith("#online:") ? "online" : "research");
   const [runId, setRunId] = useState<string | null>(initialRun);
   const [tab, setTab] = useState<"candidates" | "report">("candidates");
   const [initialQuery, setInitialQuery] = useState("");
