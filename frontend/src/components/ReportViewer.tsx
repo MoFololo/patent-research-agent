@@ -38,8 +38,17 @@ export function ReportViewer({ id }: { id: string }) {
         <article className="report panel">
           <Markdown
             components={{
+              h3: ({ children }) => {
+                const match = /^Evidence (E\d+) ·/.exec(String(children));
+                return <h3 id={match ? `evidence-${match[1].toLowerCase()}` : undefined} tabIndex={match ? -1 : undefined}>{children}</h3>;
+              },
               a: ({ href, children }) =>
-                safeSource(href) ? (
+                href && /^#evidence-e\d+$/.test(href) ? <a href={href} onClick={event => {
+                  event.preventDefault();
+                  const target = document.getElementById(href.slice(1));
+                  target?.scrollIntoView({ block: 'start' });
+                  target?.focus({ preventScroll: true });
+                }}>{children}</a> : safeSource(href) ? (
                   <a
                     href={href}
                     target="_blank"

@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
+from patent_agent.generation import validate_analysis, validate_feature_coverage, GenerationError
 
 
 def storage_root():
@@ -22,6 +23,11 @@ def load_report(run_id, root=None):
         d = docs[e['document_id']]
         if d['content_hash'] != e['content_hash'] or d['text'][e['source_start']:e['source_end']] != e['excerpt']:
             raise ValueError('Saved evidence mismatch')
+    if report.get('analysis'):
+        validate_analysis(report['analysis'], report['evidence'])
+    context = report.get('private_context') or {}
+    if 'feature_coverage' in context:
+        validate_feature_coverage(context['feature_coverage'], context['features'], report['evidence'])
     return report
 
 
@@ -40,7 +46,7 @@ def history(root=None):
             runs.append({'id': r['run_id'], 'query': r['query'], 'created_at': r.get('created_at', ''),
                          'mode': r.get('configuration', {}).get('mode', 'online'),
                          'documents': len(r['documents']), 'generation': r['generation']['status'], 'state': 'complete'})
-        except (ValueError, OSError, KeyError, TypeError):
+        except (ValueError, OSError, KeyError, TypeError, GenerationError):
             unreadable += 1
     for path in (root / 'requests').glob('*.json'):
         if (root / 'runs' / path.stem / 'report.json').exists():
@@ -51,7 +57,7 @@ def history(root=None):
             runs.append({'id': key, 'query': receipt['query'], 'created_at': datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
                          'mode': receipt.get('mode', 'online'), 'documents': 0,
                          'generation': 'not_generated', 'state': 'interrupted_or_failed'})
-        except (ValueError, OSError, KeyError, TypeError):
+        except (ValueError, OSError, KeyError, TypeError, GenerationError):
             unreadable += 1
     runs.sort(key=lambda r: r['created_at'], reverse=True)
     return {'runs': runs, 'unreadable': unreadable}
@@ -70,6 +76,6 @@ def library(root=None):
             quality = lambda d: (scopes.get(d['content_scope'], 0), d['fetched_at'])
             if key not in documents or quality(row) > quality(documents[key]):
                 documents[key] = row
-        except (ValueError, OSError, KeyError, TypeError):
+        except (ValueError, OSError, KeyError, TypeError, GenerationError):
             unreadable += 1
     return list(documents.values()), unreadable
