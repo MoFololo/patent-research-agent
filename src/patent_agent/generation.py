@@ -5,6 +5,7 @@ import re
 from urllib.request import Request, ProxyHandler, build_opener
 
 from patent_agent.embedding_client import EmbeddingClient, _RejectRedirects
+from patent_agent.task_control import operation, check
 
 
 class GenerationError(RuntimeError):
@@ -38,6 +39,20 @@ def validate_analysis(value, evidence):
                 if not isinstance(quote, str) or not quote.strip() or quote not in by_id[identifier]["excerpt"]:
                     raise CitationError("Quote does not match saved evidence")
     return value
+
+
+def validate_feature_coverage(rows, features, evidence):
+    if not isinstance(rows, list) or len(rows) != len(features):
+        raise CitationError('Incomplete feature coverage')
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or type(row.get('feature_index')) is not int or row.get('feature_index') != index or row.get('status') not in ('related_evidence', 'insufficient_evidence'):
+            raise CitationError('Invalid feature coverage')
+        if not isinstance(row.get('text'), str) or not row['text'].strip() or len(row['text']) > 4000 or not isinstance(row.get('citations'), list):
+            raise CitationError('Invalid feature coverage')
+        if row['status'] == 'related_evidence' or row['citations']:
+            validate_analysis({key: [{'text': row['text'], 'citations': row['citations']}]
+                               for key in ('findings', 'differences', 'limitations')}, evidence)
+    return rows
 
 
 class GenerationClient:
@@ -135,17 +150,7 @@ class GenerationClient:
             'Never copy source features into the invention. Output JSON only.',
             {'features': features, 'evidence': evidence}, schema)
         rows = value.get('coverage') if isinstance(value, dict) else None
-        if not isinstance(rows, list) or len(rows) != len(features):
-            raise CitationError('Incomplete feature coverage')
-        for index, row in enumerate(rows):
-            if not isinstance(row, dict) or type(row.get('feature_index')) is not int or row.get('feature_index') != index or row.get('status') not in ('related_evidence', 'insufficient_evidence'):
-                raise CitationError('Invalid feature coverage')
-            if not isinstance(row.get('text'), str) or not row['text'].strip() or len(row['text']) > 4000 or not isinstance(row.get('citations'), list):
-                raise CitationError('Invalid feature coverage')
-            if row['status'] == 'related_evidence' or row['citations']:
-                validate_analysis({key: [{'text': row['text'], 'citations': row['citations']}]
-                                   for key in ('findings', 'differences', 'limitations')}, evidence)
-        return rows
+        return validate_feature_coverage(rows, features, evidence)
 
     def propose(self, invention):
         value = self.complete(
@@ -173,8 +178,9 @@ class GenerationClient:
         if self.token:
             headers["Authorization"] = "Bearer " + self.token
         try:
-            with self.opener.open(Request(self.base_url + "/chat/completions", data=body, headers=headers), timeout=60) as response:
-                raw = response.read(200_001)
+            with operation("model request (60s socket timeout)"):
+                with self.opener.open(Request(self.base_url + "/chat/completions", data=body, headers=headers), timeout=60) as response:
+                    raw = response.read(200_001)
             if len(raw) > 200_000:
                 raise ValueError()
             payload = json.loads(raw)
@@ -190,4 +196,5 @@ class GenerationClient:
         except GenerationError:
             raise
         except Exception:
+            check()
             raise GenerationError("Local generation unavailable or invalid response; evidence retained") from None

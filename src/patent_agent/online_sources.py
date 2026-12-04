@@ -15,6 +15,7 @@ from urllib.request import Request, ProxyHandler, build_opener
 import xml.etree.ElementTree as ET
 
 from patent_agent.embedding_client import _RejectRedirects
+from patent_agent.task_control import operation, current, check
 
 BASE = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 
@@ -77,11 +78,13 @@ class PublicTransport:
         if not any(url.startswith(prefix) for prefix in allowed):
             raise SourceError("Unsupported source URL")
         with self._lock:
-            time.sleep(max(0, 1 - (time.monotonic() - PublicTransport._last)))
+            delay = max(0, 1 - (time.monotonic() - PublicTransport._last))
+            current().wait(delay) if current() else time.sleep(delay)
             PublicTransport._last = time.monotonic()
         try:
-            with self.opener.open(Request(url, data=data, headers={"User-Agent": "PatentResearch/0.3", **(headers or {})}), timeout=20) as response:
-                data = response.read(8_000_001)
+            with operation("external request (20s socket timeout)"):
+                with self.opener.open(Request(url, data=data, headers={"User-Agent": "PatentResearch/0.3", **(headers or {})}), timeout=20) as response:
+                    data = response.read(8_000_001)
             if len(data) > 8_000_000:
                 raise SourceError("Response exceeds 8 MB; content was not imported")
             return data

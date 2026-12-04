@@ -29,3 +29,34 @@ it('binds approval to the reviewed queries and recipients and keeps original out
   expect(JSON.stringify(calls.filter(c => c.path.endsWith('/review')))).not.toContain('PRIVATE_CANARY');
   await waitFor(() => expect(calls.filter(c => c.path.endsWith('/review'))).toHaveLength(2));
 });
+
+it('cancels a real task endpoint and regenerates saved evidence as a new version', async () => {
+  const run = '11111111-1111-4111-8111-111111111111';
+  const next = '22222222-2222-4222-8222-222222222222';
+  history.replaceState(null, '', `#private:${run}`);
+  let state = 'running';
+  const calls: {path:string;body:Record<string,unknown>}[]=[];
+  vi.stubGlobal('fetch', vi.fn(async (path:string, init?:RequestInit) => {
+    calls.push({path, body:JSON.parse(String(init?.body || '{}'))});
+    let data: unknown;
+    if (path === '/api/runtime') data={state:'ready',model:'synthetic-chat',message:'Model discovery only'};
+    else if (path === '/api/inventions/history') data={runs:[]};
+    else if (path.endsWith('/cancel')) {state='cancelled';data={id:run,state,stage:'cancelled',checkpoint:true};}
+    else if (path.endsWith('/regenerate')) data={id:next,state:'complete',stage:'complete'};
+    else if (path.endsWith('/candidates')) data={evidence:[{citation_id:'E1',excerpt:'Saved pump text.',content_scope:'abstract',source_url:'https://example.org'}],searches:[{source:'Papers',kind:'paper',status:'failed',returned:0,error:'Source timeout'}],generation:{status:'not_generated',message:'Model unavailable'}};
+    else data={id:run,state:path.includes(next)?'complete':state,stage:state==='running'?'generation':state,checkpoint:true,in_flight:state==='running'?'model request':null};
+    return {ok:true,json:async()=>data};
+  }));
+  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><LocalInvention /></QueryClientProvider>);
+  const user=userEvent.setup();
+  expect(await screen.findByText(/Model service: ready/)).toBeVisible();
+  await user.click(await screen.findByRole('button',{name:'Cancel task'}));
+  expect(await screen.findByText(/paper · Papers: failed/)).toBeVisible();
+  const retry=await screen.findByRole('button',{name:'Regenerate from saved evidence (no search)'});
+  await waitFor(()=>expect(retry).toBeEnabled());
+  await user.click(retry);
+  await waitFor(()=>expect(location.hash).toBe(`#private:${next}`));
+  expect(calls.find(c=>c.path.endsWith('/cancel'))?.body).toEqual({});
+  expect(Object.keys(calls.find(c=>c.path.endsWith('/regenerate'))!.body)).toEqual(['request_id']);
+  history.replaceState(null, '', '/');
+});

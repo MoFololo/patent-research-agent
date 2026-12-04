@@ -13,6 +13,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 export function OnlineResearch() {
+  const terminal = (state?: string) => ['complete', 'failed', 'cancelled', 'interrupted'].includes(state || '');
+  const [operationError, setOperationError] = useState('');
+  const retryId = useRef<{parent: string; id: string} | null>(null);
   const [query, setQuery] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [run, setRun] = useState<string | null>(() => /^#online:[0-9a-f-]{36}$/i.test(location.hash) ? location.hash.slice(8) : null);
@@ -41,12 +44,12 @@ export function OnlineResearch() {
     retry: false,
   });
   const status = useQuery({ queryKey: ["online-status", run], queryFn: () => request<Status>(`/api/research/${run}/status`), enabled: !!run,
-    refetchInterval: (q) => q.state.error || ["complete", "failed"].includes(q.state.data?.state ?? "") ? false : 750, retry: 1 });
-  const report = useQuery({ queryKey: ["online-report", run], queryFn: () => request<Report>(`/api/research/${run}/report`), enabled: status.data?.state === "complete", retry: 1 });
+    refetchInterval: (q) => q.state.error || terminal(q.state.data?.state) ? false : 750, retry: 1 });
+  const report = useQuery({ queryKey: ["online-report", run], queryFn: () => request<Report>(`/api/research/${run}/report`), enabled: terminal(status.data?.state), retry: 1 });
   useEffect(() => {
-    if (status.data?.state === "complete" || status.data?.state === "failed") void saved.refetch();
+    if (terminal(status.data?.state)) void saved.refetch();
   }, [status.data?.state, run]);
-  const busy = submit.isPending || (!!run && !["complete", "failed"].includes(status.data?.state ?? "") && !status.error);
+  const busy = submit.isPending || (!!run && !terminal(status.data?.state) && !status.error);
   return <section className="online-research panel">
     <h1>Public online research</h1>
     <LocalInvention />
@@ -78,6 +81,12 @@ export function OnlineResearch() {
     {submit.error && <p role="alert">{submit.error.message} Submit again to retry the same request.</p>}
     {status.error && <p role="alert">{status.error.message} <button onClick={() => void status.refetch()}>Retry status</button></p>}
     {status.data && <p role="status">{status.data.state} · {status.data.stage} {status.data.error}</p>}
+    {operationError && <p role="alert">{operationError}</p>}
+    {run && status.data && !terminal(status.data.state) && <><p>Cancellation blocks subsequent stages. Already issued HTTP/model requests may still execute until their socket timeout.</p><button disabled={status.data.state === 'cancelling'} onClick={() => { void request(`/api/research/${run}/cancel`, {method:'POST', headers:{'Content-Type':'application/json'},body:'{}'}).then(() => status.refetch()).catch(e => setOperationError(String(e))); }}>Cancel online task</button></>}
+    {run && terminal(status.data?.state) && <button disabled={!report.data?.evidence.length} onClick={() => {
+      if (!retryId.current || retryId.current.parent !== run) retryId.current = {parent: run, id: crypto.randomUUID()};
+      void request<Status>(`/api/research/${run}/regenerate`, {method:'POST',headers:{'Content-Type':'application/json'}, body:JSON.stringify({request_id:retryId.current.id})}).then(job => {retryId.current=null;openRun(job.id);}).catch(e => setOperationError(String(e)));
+    }}>Regenerate saved online evidence (no search)</button>}
     {report.error && <p role="alert">{report.error.message} <button onClick={() => void report.refetch()}>Retry report</button></p>}
     {report.data && <>
       <h2>Search outcomes</h2>

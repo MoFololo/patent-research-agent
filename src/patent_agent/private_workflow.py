@@ -11,7 +11,8 @@ from threading import RLock
 from uuid import UUID, uuid4
 
 from patent_agent.generation import GenerationClient, GenerationError
-from patent_agent.online import run_online
+from patent_agent.online import run_online, regenerate_report
+from patent_agent.task_control import current
 from patent_agent.online_options import OnlineOptions
 
 
@@ -112,6 +113,12 @@ class PrivateWorkflow:
             if saved.get('run_id') != draft.get('run_id') or not review or review != saved.get('review') or hashlib.sha256(canonical(review['envelope']).encode()).hexdigest() != review['sha256']:
                 raise ApprovalError('Approved plan unavailable or changed')
             draft = saved
+        if current():
+            def approval_guard():
+                latest = self.read(draft['id'])
+                if latest.get('approved_review') != draft['approved_review'] or latest.get('review') != draft['approved_review']:
+                    raise ApprovalError('Approved disclosure changed; no further requests allowed')
+            current().guard = approval_guard
         client = self.client()
         options = OnlineOptions(**draft['approved_review']['envelope']['options'])
         invention = draft['invention']
@@ -135,3 +142,21 @@ class PrivateWorkflow:
                             local_retrieval_query=invention,
                             private_context=context)
         return report
+
+    def regenerate(self, saved, run_id, progress):
+        import copy
+        context = copy.deepcopy(saved['private_context'])
+        context.pop('feature_coverage', None)
+        client = self.client()
+        class OriginalContext:
+            def generate(self, _query, evidence):
+                result = client.generate(context['invention'], evidence)
+                context['feature_coverage'] = client.assess_features(context['features'], evidence)
+                return result
+            @property
+            def last_metadata(self):
+                return client.last_metadata
+        report = copy.deepcopy(saved)
+        report['private_context'] = context
+        return regenerate_report(report, root=self.root, run_id=run_id,
+                                 generator=OriginalContext(), progress=progress, private_context=context)

@@ -5,7 +5,7 @@ export interface Health {
   retriever: "bm25";
   verification_mode: "off";
   processing: "local";
-  persistent_sessions: false;
+  persistent_sessions: boolean;
 }
 export interface Job {
   id: string;
