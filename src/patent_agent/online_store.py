@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
+from patent_agent.identity import SCOPE_RANK
 from patent_agent.generation import validate_analysis, validate_feature_coverage, GenerationError
 
 
@@ -33,7 +34,7 @@ def load_report(run_id, root=None):
 
 def validate_documents(documents):
     for row in documents:
-        if row['kind'] not in ('paper', 'patent') or hashlib.sha256(row['text'].encode()).hexdigest() != row['content_hash']:
+        if row['kind'] not in ('paper', 'patent', 'web') or hashlib.sha256(row['text'].encode()).hexdigest() != row['content_hash']:
             raise ValueError('Saved document hash mismatch')
 
 
@@ -72,7 +73,7 @@ def library(root=None):
             validate_documents([row])
             key = row['document_id']
             # A later failed full-text fetch must not hide a previously saved body.
-            scopes = {'metadata': 0, 'abstract': 1, 'body_text': 2, 'full_text': 2, 'patent_sections': 2}
+            scopes = SCOPE_RANK
             quality = lambda d: (scopes.get(d['content_scope'], 0), d['fetched_at'])
             if key not in documents or quality(row) > quality(documents[key]):
                 documents[key] = row

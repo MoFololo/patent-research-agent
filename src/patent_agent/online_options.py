@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 import re
 
-SOURCE_NAMES = ('europe_pmc', 'europe_pat', 'crossref', 'epo')
+SOURCE_NAMES = ('europe_pmc', 'europe_pat', 'crossref', 'epo', 'openai_web')
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,8 @@ class OnlineOptions:
     open_access_only: bool = False
     retriever: str = 'bm25'
     mode: str = 'online'
+    fetch_originals: bool = False  # private workflow only
+    web_model: str = ''
 
     def __post_init__(self):
         object.__setattr__(self, "sources", tuple(self.sources))

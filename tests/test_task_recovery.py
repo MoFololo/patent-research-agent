@@ -55,7 +55,7 @@ class RecoveryTests(unittest.TestCase):
 
     def prepared(self, client):
         draft = client.post('/api/inventions', json={'invention':'PRIVATE_CANARY pump cooling sleeve'}).json()
-        review = client.post('/api/inventions/' + draft['id'] + '/review', json={'queries':['insulin pump'], 'sources':['europe_pmc','europe_pat']}).json()
+        review = client.post('/api/inventions/' + draft['id'] + '/review', json={'queries':['insulin pump'], 'sources':['europe_pmc','europe_pat'], 'retriever':'bm25'}).json()
         return draft, {'request_id':str(uuid4()), 'review_id':review['id'], 'sha256':review['sha256'], 'approved':True}
 
     def wait_terminal(self, client, key):

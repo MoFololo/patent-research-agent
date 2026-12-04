@@ -60,3 +60,24 @@ it('cancels a real task endpoint and regenerates saved evidence as a new version
   expect(Object.keys(calls.find(c=>c.path.endsWith('/regenerate'))!.body)).toEqual(['request_id']);
   history.replaceState(null, '', '/');
 });
+
+it('shows originals only when saved, labels abstract-only material and reports filtering failure', async () => {
+  const run = '33333333-3333-4333-8333-333333333333', sha = 'b'.repeat(64);
+  history.replaceState(null, '', `#private:${run}`);
+  const doc = { kind: 'patent', notes: [], source_url: 'https://example.org/a', found_by: [{ source: 'OpenAI Web Search', source_url: '' }, { source: 'Europe PMC PAT', source_url: '' }] };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () =>
+    path === '/api/inventions/history' ? { runs: [] } : path === '/api/runtime' ? { state: 'ready' } : path.endsWith('/candidates') ? {
+      evidence: [], retrieval: { status: 'failed', error: 'Embedding unavailable' }, searches: [],
+      documents: [{ ...doc, document_id: '1', title: 'Saved patent', content_scope: 'pdf_text', original: { sha256: sha, size: 2048, page_count: 3, fetched_at: 'now', source_url: 'https://example.org/a.pdf' } },
+        { ...doc, document_id: '2', title: 'Abstract record', content_scope: 'abstract', original: null }] }
+      : { id: run, state: 'complete', stage: 'complete' } })));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LocalInvention /></QueryClientProvider>);
+  expect(await screen.findByText(/证据筛选失败/)).toBeVisible();
+  const links = screen.getAllByRole('link', { name: /下载原文件/ });
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute('href', `/api/research/${run}/files/${sha}`);
+  expect(screen.getByText(/仅摘要/)).toBeVisible();
+  expect(screen.getAllByText(/OpenAI Web Search, Europe PMC PAT/)).toHaveLength(2);
+  await waitFor(() => expect(screen.getByRole('button', { name: /Regenerate from saved evidence/ })).toBeEnabled());
+  history.replaceState(null, '', '/');
+});

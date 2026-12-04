@@ -5,6 +5,8 @@ import { api } from "../api";
 import { safeSource } from "../lib";
 import { Button } from "./ui/button";
 import { ErrorBox } from "./Feedback";
+/** Same-origin link to an original saved by the task. */
+const savedFile = (href?: string) => !!href && /^\/api\/research\/[0-9a-f-]{36}\/files\/[0-9a-f]{64}\?inline=1(#page=\d+)?$/.test(href);
 export function ReportViewer({ id }: { id: string }) {
   const markdown = useQuery({
     queryKey: ["markdown", id],
@@ -48,7 +50,7 @@ export function ReportViewer({ id }: { id: string }) {
                   const target = document.getElementById(href.slice(1));
                   target?.scrollIntoView({ block: 'start' });
                   target?.focus({ preventScroll: true });
-                }}>{children}</a> : safeSource(href) ? (
+                }}>{children}</a> : safeSource(href) || savedFile(href) ? (
                   <a
                     href={href}
                     target="_blank"

@@ -48,9 +48,15 @@ class LocalRanker:
         texts, ids = map(list, zip(*usable))
         if self.method == "bm25":
             return bm25_top_k(query, texts, ids, top_k=len(ids))
-        vectors = cached_embeddings(self.client, texts + [self.generation["query_instruction"] + query], self.cache_path,
-                                    self.generation, batch_size=self.batch_size)
-        return cosine_top_k(vectors[-1], vectors[:-1], ids, top_k=len(ids))
+        return self.rank_many([query], texts, ids)[0]
+
+    def rank_many(self, queries: list[str], texts: list[str], ids: list[str]):
+        """Embed passages once and rank them for every query."""
+        if self.method == "bm25":
+            return [self.rank(query, texts, ids) if query else [] for query in queries]
+        vectors = cached_embeddings(self.client, texts + [self.generation["query_instruction"] + q for q in queries],
+                                    self.cache_path, self.generation, batch_size=self.batch_size)
+        return [cosine_top_k(vector, vectors[:len(texts)], ids, top_k=len(ids)) for vector in vectors[len(texts):]]
 
 
 def retrieve_patents(query: str, documents: list[PatentDocument], ranker: LocalRanker,

@@ -1,11 +1,109 @@
 # Patent Research Agent
 
-**Current product milestone:** the existing UI now includes a local invention
-workflow: RTX 4090 generation through SSH → technical features/query proposals →
-server-bound disclosure approval → real papers/patents → local BM25 → cited
-comparison report. See [local prototype setup and demo](docs/local_prototype.md).
-The public online/offline workflows remain available; their public-input rules
-still apply. Original invention text belongs only in the dedicated local flow.
+Enter an invention idea, approve the search queries once, and get the original documents
+and a cited comparison report. Start with the
+[illustrated tutorial](#tutorial-from-an-idea-to-a-cited-report). Enter private invention
+text only in the local invention flow; the other forms are for public or fictional text.
+
+## Tutorial: from an idea to a cited report
+
+```mermaid
+flowchart LR
+  A[Your idea] --> B[Local model<br/>proposes queries] --> C[You approve<br/>what is sent] --> D[Web and database<br/>search]
+  D --> E[Originals<br/>downloaded] --> F[Evidence<br/>selected] --> G[Cited report] --> H[Check the<br/>original page]
+  H -. refine the queries .-> B
+```
+
+The screenshots follow one real run with a fictional bicycle tail-light idea. Red
+numbers show where to click or look.
+
+### 0. Start the app
+
+Do the [first-time setup](#start-the-app-and-open-the-ui-macos--linux) once, put your
+settings in `.env.local` and open the SSH tunnel ([configuration](docs/dual_search.md#configure)).
+Then run this from the repository root and open <http://127.0.0.1:8000>:
+
+```bash
+bash scripts/start_local_prototype.sh
+```
+
+### 1. Open Online research
+
+![The Online research tab in the top bar](docs/tutorial/01-open.png)
+
+### 2. Enter the idea
+
+Expand **Local invention → approved search → comparison report**. Type the idea (1) and
+choose **Prepare with local model** (2). The full text goes only to your own model server.
+
+![The idea field and the Prepare with local model button](docs/tutorial/02-idea.png)
+
+### 3. Edit the search queries
+
+The model lists the technical features and proposes English queries. Edit them (1), choose
+the sources (2), then **Review exact disclosure plan** (3). Short queries work best.
+
+![The query field, source checkboxes and review button](docs/tutorial/03-queries.png)
+
+### 4. Approve once
+
+The plan shows exactly what is sent and to whom (1). Tick the approval (2) and choose
+**Approve and run** (3). Nothing is searched before this.
+
+![The disclosure plan, approval checkbox and run button](docs/tutorial/04-approve.png)
+
+### 5. Wait for the task
+
+The current stage is shown (1), and you can cancel (2). A run takes a few minutes.
+
+![The running stage and the Cancel task button](docs/tutorial/05-running.png)
+
+### 6. Get the original files
+
+Each source reports its results for each query (1). Below are the merged materials; where a
+PDF could be saved, download it with **下载原文件** (2).
+
+![Results per source and the original file download link](docs/tutorial/06-materials.png)
+
+### 7. Open and download the report
+
+Choose **View and download private report**, then save it as Markdown or JSON (1).
+
+![The Markdown and JSON download buttons](docs/tutorial/07-download.png)
+
+### 8. Read the findings for each feature
+
+Each feature shows what is similar, what differs and what has no evidence yet. Select a
+citation such as **E1** (1) to jump to its passage.
+
+![A feature comparison with its E1 citation](docs/tutorial/08-report.png)
+
+### 9. Check the original page
+
+The passage links to the saved PDF at the cited page (1). The app checks that quotes match
+the saved text; judging what they mean is up to you. To go further, return to step 3 with better queries.
+
+![Evidence E1 with its link to page 6 of the saved PDF](docs/tutorial/09-evidence.png)
+
+### 10. Come back later
+
+**Private research history** reopens any earlier run with its files and report (1).
+
+![A saved run in Private research history](docs/tutorial/10-history.png)
+
+### If something goes wrong
+
+The launcher reuses a healthy app and reports missing dependencies or an unreachable model.
+Stop the app with Ctrl+C, and do not start a second worker on port 8000. **Regenerate from
+saved evidence (no search)** rebuilds a report without searching again. The model cache on
+the GPU server is in `/dev/shm`, so a server reboot requires restoring it.
+
+More detail: [search behaviour and limits](docs/dual_search.md),
+[tunnel and model recovery](docs/local_prototype.md),
+[task recovery](docs/prototype_reliability.md),
+[earlier validation](docs/local_prototype_validation.md).
+
+## About the project
 
 A privacy-conscious semester MVP for retrieving public patent candidates from a
 local corpus, locating exact source excerpts, and producing traceable Markdown
@@ -24,47 +122,6 @@ results, failed verification experiment, reproducibility and limitations. Three
 reviewable without relying on ignored local artifacts. The battery report retains
 its rank-4 marine-maintenance false positive (only `management` matches), recorded
 in the example manifest and final report; candidate counts are not accuracy claims.
-
-## Start the local invention prototype
-
-After the first-time setup below, keep the authorized SSH tunnel on port 8003
-running (see [tunnel and model recovery](docs/local_prototype.md)), then run from
-the repository root:
-
-```bash
-export PATENT_GENERATION_URL=http://127.0.0.1:8003/v1
-export PATENT_GENERATION_MODEL=Qwen/Qwen3-4B-Instruct-2507
-export PATENT_PRIVATE_ENABLED=1 PATENT_GENERATION_TRUSTED=1
-bash scripts/start_local_prototype.sh
-```
-
-The trust flags reuse the approved local private storage and SSH model server.
-The launcher checks Python/web dependencies, configuration, model discovery
-through the tunnel, the built UI and port 8000. It reuses an existing healthy app
-instead of starting another worker. If the model is unavailable, the UI can still
-start for history/offline use while private model actions remain blocked. Run `.venv/bin/python scripts/check_local_prototype.py` separately for a read-only check; a stopped app
-is expected before startup. It does not send an invention or claim successful
-model generation from model discovery alone. Stop with Ctrl+C; use the same
-command to restart. Do not start a second worker on port 8000.
-
-Open [the app](http://127.0.0.1:8000), select **Online research**, expand **Local
-invention → approved search → comparison report**, enter the fictional demo,
-prepare with the model, edit queries, review recipients and approve. The report
-shows saved evidence, per-feature model coverage and Markdown/JSON downloads.
-Save its `#private:<run-id>` URL to reopen after restart. Exact demo and real
-acceptance evidence: [setup](docs/local_prototype.md),
-[validation](docs/local_prototype_validation.md).
-
-The local workflow now shows model availability, persistent task phases and a
-server-side **Cancel task** control. **Private research history** reopens completed,
-failed, cancelled or interrupted tasks. **Regenerate from saved evidence (no
-search)** creates a new report version without repeating external search. Citation
-links jump to exact saved passages without changing the run URL. See
-[task recovery, evidence organization and limits](docs/prototype_reliability.md).
-
-The model remains in remote `/dev/shm`; server reboot requires restoring its
-cache. A writable authorized persistent directory with at least 9 GB free is
-still needed. No model change or automatic external LLM fallback is performed.
 
 ## Start the app and open the UI (macOS / Linux)
 

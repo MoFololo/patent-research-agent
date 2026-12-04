@@ -54,6 +54,12 @@ class PublicDocument:
     notes: list[str] = field(default_factory=list)
     fulltext_id: str = ""
     fulltext_url: str = ""
+    doi: str = ""
+    page_url: str = ""  # landing page that may be fetched for an original
+    pdf_urls: list[str] = field(default_factory=list)
+    pages: list[dict] = field(default_factory=list)
+    original: dict | None = None
+    found_by: list[dict] = field(default_factory=list)
 
     def record(self):
         row = asdict(self)
@@ -138,7 +144,10 @@ class EuropePMC:
                     datetime.now(timezone.utc).isoformat(), abstract or title,
                     "abstract" if abstract else "metadata",
                     ["Full text not obtained; title only." if not abstract else "Abstract only; full text not obtained."],
-                    row.get("pmcid", "") if row.get("isOpenAccess") == "Y" and self.kind == "paper" else ""))
+                    row.get("pmcid", "") if row.get("isOpenAccess") == "Y" and self.kind == "paper" else "",
+                    doi=row.get("doi") or "",
+                    pdf_urls=[u["url"] for u in (row.get("fullTextUrlList") or {}).get("fullTextUrl", [])
+                              if u.get("documentStyle") == "pdf" and u.get("availabilityCode") in ("OA", "F")]))
             return documents, {"source": self.name, "kind": self.kind, "query_sent": params,
                                "total_hits": int(payload["hitCount"]), "returned": len(documents),
                                "limit": limit, "status": "ok", "error": None,

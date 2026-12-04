@@ -9,8 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from contextlib import nullcontext
+import hashlib
 import os
 import json
+import re
 from pathlib import Path
 from threading import RLock
 import time
@@ -25,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, 
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from patent_agent.documents import load_public_documents
+from patent_agent.embedding_client import EmbeddingClient, EmbeddingClientError
 from patent_agent.errors import DatasetError
 from patent_agent.research import run_research
 from patent_agent.reporting import render_markdown
@@ -94,17 +97,18 @@ class InventionInput(BaseModel):
 
 class ReviewInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    sources: list[str] = Field(default_factory=lambda: ['europe_pmc', 'europe_pat'])
+    sources: list[str] = Field(default_factory=lambda: ['openai_web', 'europe_pat', 'crossref'])
     queries: list[str] = Field(min_length=1, max_length=3)
     pages: int = Field(default=1, ge=1, le=3)
-    page_size: int = Field(default=3, ge=1, le=10)
+    page_size: int = Field(default=5, ge=1, le=10)
+    retriever: Literal['embedding', 'bm25'] = 'embedding'
     date_from: str = ''
     date_to: str = ''
     open_access_only: StrictBool = False
     mode: Literal['online', 'library'] = 'online'
 
     def options(self):
-        return OnlineOptions(**self.model_dump())
+        return OnlineOptions(**self.model_dump(), fetch_originals=self.mode == 'online')
 
     @model_validator(mode='after')
     def valid_options(self):
@@ -231,7 +235,8 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
         row = {'id': job.id, 'mode': job.mode, 'state': 'queued', 'stage': 'queued',
                'created_at': now(), 'updated_at': now(), 'in_flight': None,
                'checkpoint': False, 'parent_run_id': None, **extra}
-        job.control = TaskControl(TaskJournal(root), row)
+        # Web search plus original downloads need longer than a metadata-only run.
+        job.control = TaskControl(TaskJournal(root), row, timeout=1800 if job.mode == 'private' else 600)
         job.control.update()
 
     def execute(job):
@@ -444,15 +449,27 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
             executor.submit(execute, job)
             return status(job)
 
+    def embedding_state():
+        url, model = os.getenv('PATENT_EMBEDDING_URL'), os.getenv('PATENT_EMBEDDING_MODEL')
+        if not url or not model:
+            return 'missing PATENT_EMBEDDING_URL / PATENT_EMBEDDING_MODEL'
+        try:
+            EmbeddingClient(base_url=url, model=model, timeout_seconds=5, max_retries=0).health_check()
+            return 'ready'
+        except (EmbeddingClientError, ValueError):
+            return 'unavailable; check the embedding service and tunnel'
+
     @app.get('/api/runtime')
     def runtime():
+        extras = {'web_search': 'configured' if os.getenv('OPENAI_API_KEY', '').strip() else 'missing OPENAI_API_KEY',
+                  'embedding': embedding_state()}
         missing = [name for name in ('PATENT_PRIVATE_ENABLED', 'PATENT_GENERATION_TRUSTED') if os.getenv(name) != '1']
         try:
             client = private.client()
             result = client.health_check()
-            return {'state': 'ready', 'model': client.model, 'message': 'Model discovery reachable through configured loopback service; chat verified only by actual generation.'}
+            return {**extras, 'state': 'ready', 'model': client.model, 'message': 'Model discovery reachable through configured loopback service; chat verified only by actual generation.'}
         except GenerationError as exc:
-            return {'state': 'blocked', 'model': os.getenv('PATENT_GENERATION_MODEL', ''),
+            return {**extras, 'state': 'blocked', 'model': os.getenv('PATENT_GENERATION_MODEL', ''),
                     'message': ('Set ' + ', '.join(missing) + '=1 only for approved storage/server.' if missing else str(exc)),
                     'action': 'Check exported generation URL/model and SSH tunnel; run scripts/check_local_prototype.py.'}
 
@@ -508,7 +525,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
             if any(j.control and j.control.row.get('parent_run_id') == str(job_id) and j.state not in TERMINAL for j in jobs.values()):
                 raise HTTPException(409, 'A regeneration of this version is already running; reopen it.')
             saved = checkpoint_report(parent)
-            recoverable = saved and (saved.get('evidence') or (saved.get('configuration', {}).get('retriever', 'bm25') == 'bm25' and any(d['content_scope'] != 'metadata' for d in saved.get('documents', []))))
+            recoverable = saved and (saved.get('evidence') or any(d['content_scope'] != 'metadata' for d in saved.get('documents', [])))
             if not recoverable:
                 raise HTTPException(409, 'No saved substantive evidence. Start a new draft and explicitly approve a new search.')
             if sum(j.state not in TERMINAL for j in jobs.values()) >= 4:
@@ -556,6 +573,26 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
                                 headers={"Content-Disposition": f'attachment; filename="research-{job.id}.md"'})
             return JSONResponse(saved, headers={"Content-Disposition": f'attachment; filename="research-{job.id}.json"'})
 
+    @app.get("/api/research/{job_id}/files/{sha256}")
+    def original_file(job_id: UUID, sha256: str, inline: bool = False):
+        with lock:
+            job = get_job(job_id)
+            saved = checkpoint_report(job)
+        # Only files recorded by this task are reachable, and only while intact.
+        row = next((d for d in (saved or {}).get('documents', []) if (d.get('original') or {}).get('sha256') == sha256), None)
+        if row is None:
+            raise HTTPException(404, 'No saved original file for this task.')
+        root = private.root if job.mode == 'private' else online_root
+        try:
+            data = (root / 'files' / (sha256 + '.pdf')).read_bytes()
+        except OSError:
+            raise HTTPException(404, 'Saved original file is missing; open the source link instead.') from None
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise HTTPException(409, 'Saved original file failed its integrity check.')
+        name = re.sub(r'[^A-Za-z0-9]+', '-', row['title']).strip('-')[:80] or 'document'
+        return Response(data, media_type='application/pdf', headers={
+            'Content-Disposition': f'{"inline" if inline else "attachment"}; filename="{name}-{sha256[:8]}.pdf"'})
+
     @app.get("/api/research/{job_id}/candidates")
     def candidates(job_id: UUID):
         with lock:
@@ -566,6 +603,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
             if job.mode in ("online", "private"):
                 return {"documents": saved["documents"], "evidence": saved["evidence"],
                         "generation": saved["generation"], "searches": saved["searches"],
+                        "retrieval": saved.get("retrieval", {}),
                         "features": (saved.get("private_context") or {}).get("features", []),
                         "feature_coverage": (saved.get("private_context") or {}).get("feature_coverage", [])}
             return {"patent_candidates": job.report["patent_candidates"],

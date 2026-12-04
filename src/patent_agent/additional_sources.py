@@ -54,7 +54,9 @@ class Crossref:
                 authors = '; '.join(' '.join(a.get(k, '') for k in ('given', 'family')) for a in row.get('author', []))
                 documents.append(PublicDocument('paper', self.name, identifier, title, authors, date,
                     'https://doi.org/' + quote(identifier, safe='/'), now(), abstract or title,
-                    'abstract' if abstract else 'metadata', ['Crossref journal-article metadata/abstract only; publisher links are not crawled.']))
+                    'abstract' if abstract else 'metadata', ['Crossref journal-article metadata/abstract only.'],
+                    doi=identifier, page_url='https://doi.org/' + quote(identifier, safe='/'),
+                    pdf_urls=[u['URL'] for u in row.get('link') or [] if u.get('content-type') == 'application/pdf']))
             return documents, {'source': self.name, 'kind': self.kind, 'query_sent': encoded,
                 'total_hits': payload['total-results'], 'returned': len(documents), 'status': 'ok', 'error': None,
                 'next_cursor': str(page + 1) if len(documents) == limit else None,

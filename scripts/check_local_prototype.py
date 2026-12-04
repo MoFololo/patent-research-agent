@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from urllib.request import build_opener, ProxyHandler
+from patent_agent.embedding_client import EmbeddingClient, EmbeddingClientError
 from patent_agent.generation import GenerationClient, GenerationError
 
 
@@ -48,6 +49,16 @@ def main():
     except GenerationError as exc:
         print(f'Model / tunnel: BLOCKED — {exc}; see docs/local_prototype.md for SSH and model recovery')
         ready = False
+    # Optional for saved reports, but required for the default private search and filtering.
+    print('OpenAI web search: ' + ('configured' if os.getenv('OPENAI_API_KEY', '').strip() else 'MISSING — set OPENAI_API_KEY in .env.local'))
+    url, model = os.getenv('PATENT_EMBEDDING_URL'), os.getenv('PATENT_EMBEDDING_MODEL')
+    try:
+        if not url or not model:
+            raise ValueError('set PATENT_EMBEDDING_URL and PATENT_EMBEDDING_MODEL')
+        EmbeddingClient(base_url=url, model=model, timeout_seconds=5, max_retries=0).health_check()
+        print(f'Embedding: OK — {model} via {url}')
+    except (EmbeddingClientError, ValueError) as exc:
+        print(f'Embedding: UNAVAILABLE — {exc}; evidence filtering will fail until it is reachable')
     built = (Path(__file__).resolve().parents[1] / 'frontend/dist/index.html').exists()
     print('UI build: ' + ('OK' if built else 'MISSING — pnpm --dir frontend build'))
     ready &= built

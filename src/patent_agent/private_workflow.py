@@ -3,6 +3,7 @@
 The private root must reside on a trusted local disk. Permissions do not provide
 file encryption or protection from the account owner, backup agents or malware.
 """
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ from patent_agent.generation import GenerationClient, GenerationError
 from patent_agent.online import run_online, regenerate_report
 from patent_agent.task_control import current
 from patent_agent.online_options import OnlineOptions
+from patent_agent.web_search import ENDPOINT, INSTRUCTIONS, search_model
 
 
 class ApprovalError(ValueError):
@@ -29,9 +31,10 @@ def canonical(value):
 
 
 class PrivateWorkflow:
-    def __init__(self, root=None, generator=None):
+    def __init__(self, root=None, generator=None, embedder=None):
         self.root = root or private_root()
         self.generator = generator
+        self.embedder = embedder
         self.lock = RLock()
 
     def client(self):
@@ -67,12 +70,14 @@ class PrivateWorkflow:
                  'model': getattr(client, 'model', 'configured'), 'review': None}
         with self.lock:
             self.save(draft)
-        return {k: draft[k] for k in ('id', 'features', 'queries', 'model')}
+        return {k: draft.get(k, []) for k in ('id', 'features', 'questions', 'queries', 'model')}
 
     def review(self, key, options):
         # No empty-query fallback to the original invention is possible.
-        if not options.queries or options.retriever != 'bm25':
-            raise ApprovalError('Explicit queries and BM25 required')
+        if not options.queries:
+            raise ApprovalError('Explicit queries required')
+        if 'openai_web' in options.sources and options.mode == 'online':
+            options = replace(options, web_model=search_model())  # pinned by the approval digest
         options.plan('approved search')
         with self.lock:
             draft = self.read(key)
@@ -83,8 +88,14 @@ class PrivateWorkflow:
                         'recipients': {'europe_pmc': 'https://www.ebi.ac.uk/europepmc/webservices/rest/',
                                        'europe_pat': 'https://www.ebi.ac.uk/europepmc/webservices/rest/',
                                        'crossref': 'https://api.crossref.org/works',
-                                       'epo': 'https://ops.epo.org/3.2/'}}
+                                       'epo': 'https://ops.epo.org/3.2/',
+                                       'openai_web': ENDPOINT}}
             envelope['recipients'] = {k: envelope['recipients'][k] for k in options.sources} if options.mode == 'online' else {}
+            if options.web_model:
+                envelope['web_search'] = {'model': options.web_model, 'fixed_instructions': INSTRUCTIONS,
+                                          'note': 'OpenAI searches the web based on the approved queries and may rephrase them.'}
+            if options.fetch_originals and options.mode == 'online':
+                envelope['document_downloads'] = 'Public HTTPS hosts of returned results; only the document URL is requested.'
             review = {'id': str(uuid4()), 'sha256': hashlib.sha256(canonical(envelope).encode()).hexdigest(), 'envelope': envelope}
             draft['review'] = review  # new revision always invalidates previous approval
             self.save(draft)
@@ -123,7 +134,7 @@ class PrivateWorkflow:
         options = OnlineOptions(**draft['approved_review']['envelope']['options'])
         invention = draft['invention']
         context = {'invention': invention, 'features': draft['features'],
-                   'approval': draft['approved_review'], 'proposal_model': draft['model']}
+                   'questions': draft.get('questions', []), 'approval': draft['approved_review'], 'proposal_model': draft['model']}
         class OriginalContext:
             def generate(self, _query, evidence):
                 analysis = client.generate(invention, evidence)
@@ -139,7 +150,7 @@ class PrivateWorkflow:
         report = run_online(query='; '.join(options.queries), public_query=True,
                             root=self.root, options=options, generator=OriginalContext(),
                             progress=progress, run_id=draft['run_id'],
-                            local_retrieval_query=invention,
+                            local_retrieval_query=invention, embedding_client=self.embedder,
                             private_context=context)
         return report
 
@@ -159,4 +170,5 @@ class PrivateWorkflow:
         report = copy.deepcopy(saved)
         report['private_context'] = context
         return regenerate_report(report, root=self.root, run_id=run_id,
-                                 generator=OriginalContext(), progress=progress, private_context=context)
+                                 generator=OriginalContext(), progress=progress, private_context=context,
+                                 embedding_client=self.embedder)
