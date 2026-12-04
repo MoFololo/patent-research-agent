@@ -61,7 +61,7 @@ The current stage is shown (1), and you can cancel (2). A run takes a few minute
 ### 6. Get the original files
 
 Each source reports its results for each query (1). Below are the merged materials; where a
-PDF could be saved, download it with **下载原文件** (2).
+PDF could be saved, download it with **Download original** (2).
 
 ![Results per source and the original file download link](docs/tutorial/06-materials.png)
 

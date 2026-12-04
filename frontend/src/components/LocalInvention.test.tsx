@@ -72,11 +72,11 @@ it('shows originals only when saved, labels abstract-only material and reports f
         { ...doc, document_id: '2', title: 'Abstract record', content_scope: 'abstract', original: null }] }
       : { id: run, state: 'complete', stage: 'complete' } })));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LocalInvention /></QueryClientProvider>);
-  expect(await screen.findByText(/证据筛选失败/)).toBeVisible();
-  const links = screen.getAllByRole('link', { name: /下载原文件/ });
+  expect(await screen.findByText(/Evidence filtering failed/)).toBeVisible();
+  const links = screen.getAllByRole('link', { name: /Download original/ });
   expect(links).toHaveLength(1);
   expect(links[0]).toHaveAttribute('href', `/api/research/${run}/files/${sha}`);
-  expect(screen.getByText(/仅摘要/)).toBeVisible();
+  expect(screen.getByText(/Abstract only/)).toBeVisible();
   expect(screen.getAllByText(/OpenAI Web Search, Europe PMC PAT/)).toHaveLength(2);
   await waitFor(() => expect(screen.getByRole('button', { name: /Regenerate from saved evidence/ })).toBeEnabled());
   history.replaceState(null, '', '/');

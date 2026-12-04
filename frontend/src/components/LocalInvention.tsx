@@ -12,14 +12,14 @@ type Doc = { document_id: string; title: string; kind: string; content_scope: st
   found_by?: { source: string; source_url: string }[]; original?: { sha256: string; size: number; page_count: number; fetched_at: string; source_url: string } | null };
 type Search = { source: string; kind: string; status: string; returned: number; error?: string | null; search_text?: string; total_hits?: number };
 const scopes: Record<string, string> = {
-  metadata: '仅题录 · Title and metadata only', abstract: '仅摘要 · Abstract only', web_page: '网页正文 · Web page text',
-  body_text: '正文 · Article body text', patent_sections: '专利章节 · Patent sections', pdf_text: 'PDF 全文 · Text of the saved PDF' };
+  metadata: 'Title and metadata only', abstract: 'Abstract only', web_page: 'Web page text',
+  body_text: 'Article body text', patent_sections: 'Patent sections', pdf_text: 'Text of the saved PDF' };
 function Materials({ run, docs }: { run: string; docs: Doc[] }) {
-  return <section aria-label="Original materials"><h3>原始资料 · Original materials ({docs.length})</h3>
+  return <section aria-label="Original materials"><h3>Original materials ({docs.length})</h3>
     {docs.map(doc => <article key={doc.document_id}><p><strong>{doc.title}</strong> · {doc.kind}</p>
       <p>{scopes[doc.content_scope] || doc.content_scope} · Found by: {[...new Set((doc.found_by || []).map(f => f.source))].join(', ') || doc.source}</p>
-      <p>{safeSource(doc.source_url) && <a href={doc.source_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">原始链接 · Source page ↗</a>}
-        {doc.original && <> · <a href={`/api/research/${run}/files/${doc.original.sha256}`} download>下载原文件 · Download original (PDF, {Math.ceil(doc.original.size / 1024)} KB)</a></>}</p>
+      <p>{safeSource(doc.source_url) && <a href={doc.source_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Source page ↗</a>}
+        {doc.original && <> · <a href={`/api/research/${run}/files/${doc.original.sha256}`} download>Download original (PDF, {Math.ceil(doc.original.size / 1024)} KB)</a></>}</p>
       <details><summary>Retrieval notes</summary>{doc.original && <p>Saved {doc.original.fetched_at} from {doc.original.source_url} · SHA-256 {doc.original.sha256}</p>}<p>{doc.notes.join(' ')}</p></details>
     </article>)}</section>;
 }
@@ -80,7 +80,7 @@ export function LocalInvention() {
       const result = await post<Status>(`/api/research/${run}/regenerate`, {request_id: retryId.current.id});
       retryId.current = null; openRun(result.id);
     })}>Regenerate from saved evidence (no search)</button></>}
-    {terminal(status.data?.state) && run && evidence.data && <>{evidence.data?.generation && <p role="status">{evidence.data.generation.status === 'generated_citations_checked' ? 'Local analysis generated; quotes checked, meaning requires review.' : 'Analysis not generated; evidence only.'} {evidence.data.generation.message}</p>}{evidence.data.retrieval?.status === 'failed' && <p role="alert">证据筛选失败 · Evidence filtering failed. {evidence.data.retrieval.error} Saved files stay available below; restore the embedding service, then regenerate from saved evidence.</p>}
+    {terminal(status.data?.state) && run && evidence.data && <>{evidence.data?.generation && <p role="status">{evidence.data.generation.status === 'generated_citations_checked' ? 'Local analysis generated; quotes checked, meaning requires review.' : 'Analysis not generated; evidence only.'} {evidence.data.generation.message}</p>}{evidence.data.retrieval?.status === 'failed' && <p role="alert">Evidence filtering failed. {evidence.data.retrieval.error} Saved files stay available below; restore the embedding service, then regenerate from saved evidence.</p>}
       {evidence.data.searches?.map((source, i) => <p key={i}>{source.kind} · {source.source}: {source.status} · {source.returned} results{source.total_hits === undefined ? '' : ` of ${source.total_hits} hits`}{source.search_text ? ` · “${source.search_text}”` : ''} {source.error}</p>)}
       {!!evidence.data.documents?.length && <Materials run={run} docs={evidence.data.documents} />}<button onClick={() => setView(!view)}>{view ? 'View evidence' : 'View and download private report'}</button>{view ? <ReportViewer id={run} /> : evidence.data?.evidence.map(e => <blockquote key={e.citation_id}><strong>{e.citation_id} · {e.content_scope}</strong><p>{e.excerpt}</p><a href={e.source_url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Source</a>{e.file_sha256 && <> · <a href={`/api/research/${run}/files/${e.file_sha256}?inline=1${e.page ? `#page=${e.page}` : ''}`} target="_blank" rel="noopener noreferrer">Saved original{e.page ? `, page ${e.page}` : ''}</a></>}</blockquote>)}</>}
   </details>;

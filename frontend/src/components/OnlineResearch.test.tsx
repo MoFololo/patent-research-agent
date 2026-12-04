@@ -25,7 +25,7 @@ it("displays partial failure, saved evidence and missing generation honestly", a
   await user.type(screen.getByLabelText("Public research question"), "insulin");
   await user.click(screen.getByRole("checkbox", { name: /I confirm/ })); await user.click(screen.getByRole("button", { name: "Start online research" }));
   await waitFor(() => expect(screen.getByText(/Source timeout/)).toBeInTheDocument());
-  expect(screen.getByText(/未生成综合分析/)).toBeInTheDocument();
+  expect(screen.getByText(/No synthesized analysis generated/)).toBeInTheDocument();
   expect(screen.getByText("Full text not obtained")).toBeInTheDocument();
   expect(screen.getByText("E1")).toBeInTheDocument();
   expect(fetcher.mock.calls.some(c => c[0] === "/api/online")).toBe(true);

@@ -39,7 +39,7 @@ Update an existing environment with `.venv/bin/python -m pip install -e '.[web]'
 3. **Review exact disclosure plan**, tick the approval, **Approve and run**. This takes
    roughly three to seven minutes.
 4. The result page lists each source's query, hits and errors, then the original materials
-   with their scope and, when a PDF was saved, **下载原文件**. **View and download private
+   with their scope and, when a PDF was saved, **Download original**. **View and download private
    report** links each conclusion to its passage, and the passage to the PDF page or source.
 
 ## Behaviour to know

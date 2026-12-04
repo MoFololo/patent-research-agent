@@ -95,7 +95,7 @@ export function OnlineResearch() {
       {report.data.retrieval && <p role="status">Retrieval: {report.data.retrieval.method} · {report.data.retrieval.status} {report.data.retrieval.error}</p>}
       {report.data.query_plan?.map(q => <p key={q.query_id}>{q.query_id}: {q.search_text}</p>)}
       {report.data.searches.map((s, i) => <p key={s.source + i}>{s.source}: {s.status} · {s.returned} results {s.error}</p>)}
-      <p role="status">{report.data.generation.status === "not_generated" ? "No synthesized analysis generated / 未生成综合分析" : "Generated analysis — citation integrity checked; meaning unverified"}. {report.data.generation.message}</p>
+      <p role="status">{report.data.generation.status === "not_generated" ? "No synthesized analysis generated" : "Generated analysis — citation integrity checked; meaning unverified"}. {report.data.generation.message}</p>
       <button onClick={() => setViewReport(!viewReport)}>{viewReport ? "View evidence" : "View and download report"}</button>
       {viewReport && run ? <ReportViewer id={run} /> : <>
         <p>Retrieval scores are ranking values, not reliability or confirmed relevance.</p>
