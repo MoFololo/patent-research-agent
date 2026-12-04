@@ -3,6 +3,118 @@
 This is the minimum functional prototype, with explicit source/model quality
 limits. It is not a comprehensive prior-art search or legal assessment.
 
+## Reliability increment: automated checks and real browser execution
+
+This increment is accepted on automated structural/privacy/lifecycle checks and
+observed real execution. It does not depend on manual labels, manual report
+review or a newly created evaluation dataset. Model meaning remains unverified.
+Earlier manual reviews below are historical, not an acceptance gate for this work.
+
+### Automated regression
+
+- Backend: **130 tests passed**. Fixed synthetic examples cover sentence/paragraph
+  offsets, long sentences, meaningful feature-token overlap, no context padding,
+  deduplication, per-document limits and source-kind coverage.
+- Lifecycle tests cover an in-flight cancellation that blocks later sources and
+  generation, stale persisted approval during execution, duplicate submissions,
+  model failure, immutable parent-linked regeneration with outbound HTTP forbidden,
+  process restart and recovery from a fetch-stage checkpoint using local BM25.
+- Provider tests simulate HTTP 429, disconnection and timeout. The configured
+  automatic external retry bound is zero; each failure makes one request only.
+  No retry silently changes queries, recipients or filters. Existing disclosure
+  capture tests still cover no approval/no egress, changed queries/recipients,
+  canaries in requests/logs and private/public storage isolation.
+- Frontend: **19 tests passed**. New tests verify server cancellation and
+  evidence-only version generation, plus citation focus/scroll without losing
+  the private run hash. TypeScript checking and production build passed.
+- Shell syntax and Git diff whitespace checks passed. No frozen evaluation data,
+  existing report or unrelated `output/` file was changed.
+
+### Real services and browser flow
+
+The existing authorized Qwen/Qwen3-4B-Instruct-2507 service was reused on GPU 5.
+The old local tunnel/app had exited; the same SSH loopback tunnel was restored
+without starting another model or GPU job. Read-only inspection still found
+`/mnt/biometrics` inaccessible to this account, about 998 GB free there, only
+2.4 GB on root, and the existing 7.6 GB cache in RAM. Persistent storage remains
+an external permission blocker. No permissions or unrelated processes changed.
+
+The live browser flow used the in-app browser because Chrome extension control
+was unavailable. A new fictional insulin-patch input was prepared by the real
+model. Edited queries `insulin delivery` and `insulin pump` were reviewed against
+Europe PMC papers/patents. Before approval, execution was disabled; editing an
+already approved query discarded the prior approval. Only re-review and fresh
+approval started the external search. Refreshing during search restored the
+correct live phase and current external-request indicator.
+
+Final new-search run: **`122bd846-ea92-400c-971b-f6d314f0a94c`**.
+All four real searches succeeded: six papers, five distinct patents, two XML
+bodies/nine abstracts retained. The final per-feature BM25 policy selected only
+two passages: a paper's LGS/PLGS excerpt and a patent's clock-adjustment abstract.
+The cooling-sleeve feature has no lexical candidate; no clinical paragraph was
+added to fill a quota. Real synthesis and all three feature assessments completed.
+Its journal records six external requests and two model completion requests.
+
+The application was restarted, the report reopened, and its feature headings and
+original evidence were displayed. Clicking E2 focused `evidence-e2` and retained
+the original private run URL. From this report the browser requested a new model
+version using saved evidence only. The resulting version is
+**`240c6727-f6d6-431b-a779-b1992fd865fd`**, parent-linked to the final new-search run.
+Its journal records **zero external requests and two real model completions**.
+Generation and quote checks succeeded. Both versions remain in private history;
+the regenerated Markdown was actually downloaded to
+`~/Downloads/research-240c6727-f6d6-431b-a779-b1992fd865fd.md`.
+
+An earlier real generation-only trial,
+`61abd310-dcfe-4322-b94b-b7cb276b4573`, was cancelled while a model call was in
+flight. The UI showed `cancelling` with the in-flight warning, then durable
+`cancelled`; the state and evidence-only checkpoint reopened after restart.
+No report was published for that cancelled attempt. It is retained as cancellation
+evidence, not a completed generation run. Its parent trial
+`6c100ecc-e0b2-4564-9516-301e3cece86e` was preserved. That first trial exposed
+weak generic-word candidate matches; final selection filters those matches and
+does not pad the context.
+
+A later tunnel disconnection was detected by preflight. The improved launcher
+still opened the saved-report/offline UI with model-blocked guidance. The same
+tunnel was restored; model generation then succeeded without redoing the search.
+Running the launcher against the healthy existing app returned successfully and
+reused it instead of attempting to bind another worker.
+
+### Reproducible saved-report checks
+
+From the repository root, no network is needed for:
+
+```bash
+.venv/bin/python scripts/validate_saved_prototype.py \
+  --run-id 122bd846-ea92-400c-971b-f6d314f0a94c
+.venv/bin/python scripts/validate_saved_prototype.py \
+  --run-id 240c6727-f6d6-431b-a779-b1992fd865fd
+```
+
+Both passed document hashes, exact source offsets, citation IDs/quote substrings,
+feature coverage structure and generated-report presence checks. This command
+validates saved structure only; fixture files cannot attest live execution or
+semantic correctness. Real execution evidence is recorded separately above.
+
+Private, ignored outputs:
+
+```text
+artifacts/private/runs/122bd846-ea92-400c-971b-f6d314f0a94c/report.{json,md}
+artifacts/private/runs/240c6727-f6d6-431b-a779-b1992fd865fd/report.{json,md}
+artifacts/private/tasks/<run-id>.json
+artifacts/private/checkpoints/<run-id>.json
+artifacts/private/validations/reliability-240c6727-f6d6-431b-a779-b1992fd865fd.json
+```
+
+No manual correction or review overlay was added to these new model reports.
+Cancellation does not retract an already issued request, and client timeouts do
+not guarantee remote inference termination. Search resume is not automatic;
+retrying external search requires a new approved draft. The original offline
+public tab retains its temporary report behavior. The workflow remains a small,
+single-worker local prototype, with lexical candidate selection and modest model
+quality rather than automatic semantic or legal validation.
+
 ## Closeout: fresh UI acceptance and restart recovery
 
 Final UI run: `c08c6978-b211-4605-929b-e5993ed5e0bb` (December 3, 2026).

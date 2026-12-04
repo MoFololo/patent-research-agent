@@ -39,8 +39,10 @@ bash scripts/start_local_prototype.sh
 ```
 
 The trust flags reuse the approved local private storage and SSH model server.
-The launcher checks configuration, model discovery through the tunnel, and the
-built UI before starting one API worker. Run `.venv/bin/python scripts/check_local_prototype.py` separately for a read-only check; a stopped app
+The launcher checks Python/web dependencies, configuration, model discovery
+through the tunnel, the built UI and port 8000. It reuses an existing healthy app
+instead of starting another worker. If the model is unavailable, the UI can still
+start for history/offline use while private model actions remain blocked. Run `.venv/bin/python scripts/check_local_prototype.py` separately for a read-only check; a stopped app
 is expected before startup. It does not send an invention or claim successful
 model generation from model discovery alone. Stop with Ctrl+C; use the same
 command to restart. Do not start a second worker on port 8000.
@@ -52,6 +54,13 @@ shows saved evidence, per-feature model coverage and Markdown/JSON downloads.
 Save its `#private:<run-id>` URL to reopen after restart. Exact demo and real
 acceptance evidence: [setup](docs/local_prototype.md),
 [validation](docs/local_prototype_validation.md).
+
+The local workflow now shows model availability, persistent task phases and a
+server-side **Cancel task** control. **Private research history** reopens completed,
+failed, cancelled or interrupted tasks. **Regenerate from saved evidence (no
+search)** creates a new report version without repeating external search. Citation
+links jump to exact saved passages without changing the run URL. See
+[task recovery, evidence organization and limits](docs/prototype_reliability.md).
 
 The model remains in remote `/dev/shm`; server reboot requires restoring its
 cache. A writable authorized persistent directory with at least 9 GB free is

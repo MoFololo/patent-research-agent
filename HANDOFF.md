@@ -1,6 +1,37 @@
 # Patent Research Agent — Project Handoff
 
-## Current prototype closeout — December 3, 2026
+## Current reliability increment — December 3, 2026
+
+Startup now checks Python/web dependencies and port ownership and reuses an
+existing healthy app. The local UI shows actual model discovery and repair
+instructions. New jobs have mode-isolated durable journals/checkpoints, cooperative
+cancellation and a ten-minute deadline. Interrupted jobs are never automatically
+resent. Generation retries use only saved hash/offset-checked evidence and create
+new immutable parent-linked versions; duplicate submissions are idempotent.
+
+Online evidence uses sentence/paragraph windows and per-feature local BM25,
+merged under total/per-document caps. Private report feature coverage is shown
+first; citations focus exact original excerpts without replacing the run URL.
+Private history remains separate from public history/caches. External source
+retry remains disabled; new searches require new reviewed approval.
+
+No manual labels, new evaluation dataset or manual report review is required for
+this increment. Synthetic fault/privacy/UI tests are distinct from the real
+service/browser validation recorded in docs/local_prototype_validation.md.
+See [operational contracts and limits](docs/prototype_reliability.md).
+
+Validation for this increment: backend 130 tests, frontend 19 tests, type checking,
+production build and shell/diff checks passed. Real new-search run
+`122bd846-ea92-400c-971b-f6d314f0a94c` retained six papers/five patents and two
+feature-specific excerpts; real generated version
+`240c6727-f6d6-431b-a779-b1992fd865fd` used zero external requests and two model
+completions from saved evidence. Browser refresh, server restart, citation focus,
+private history/version recovery, a real cancellation and Markdown download were
+verified. Automated structure checks pass; semantic correctness is not claimed.
+The persistent model disk remains ACL-blocked. Model-offline startup now still
+allows saved-report/offline access with clear repair guidance.
+
+## Earlier prototype closeout — December 3, 2026
 
 The local invention flow now has real model preparation and synthesis, explicit
 query/recipient approval, real Europe PMC papers and historical patent abstracts,

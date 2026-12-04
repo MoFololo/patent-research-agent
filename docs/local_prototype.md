@@ -81,9 +81,15 @@ variables must be exported explicitly.
 The preflight prints trust flags, the exact configured model and loopback URL,
 UI build status, and application availability. Missing trust flags, missing
 model configuration, unreachable/mismatched model or a missing UI build exits 2.
-An app shown as STOPPED is normal before launch. The launcher never opens SSH,
+An app shown as STOPPED is normal before launch. The standalone check exits 2
+for missing model/trust/build prerequisites. The launcher still permits saved-report
+and offline UI access when only model/trust configuration is unavailable; private
+model operations remain blocked, with repair instructions in the UI. The launcher never opens SSH,
 changes a GPU, downloads a model, or substitutes an embedding/external model.
-Run one worker only; stop with Ctrl+C and repeat the launcher to restart.
+Run one worker only; an existing identified app is reused by the launcher. Stop
+with Ctrl+C and repeat the launcher to restart. New task cancellation and
+evidence-only generation retries are described in
+[the reliability guide](prototype_reliability.md).
 `diagnose_generation.py --call-public-example` remains available for an optional
 real chat check; `/models` discovery alone does not verify chat generation.
 
@@ -175,11 +181,16 @@ used only in isolated regression tests, never as acceptance evidence.
   documents from the selected provider. Original text is used for local BM25
   and trusted model comparison only.
 - Reserved runs are never automatically resent, including after restart or a
-  timeout. A completed private report reopens by its run URL. If a request is
+  timeout. A completed private report reopens by its run URL; new jobs also appear in
+  the dedicated Private research history with state and creation time. If a request is
   interrupted before report publication, inspect the draft's `run_id` and saved
-  files; create a new draft and explicitly approve a new run to retry. There is
-  no general resume/cancel protocol or multi-process coordination; run one API
-  worker. Do not edit the private store while a job runs.
+  files; create a new draft and explicitly approve a new run to retry. New UI jobs have durable journals, cooperative cancellation and evidence
+  checkpoints. Model generation can be retried as a separate immutable version
+  from saved evidence, without another external search. Interrupted search is
+  never automatically resumed; start a new draft and approve a new search if
+  substantive saved material is unavailable. Run one API worker. See
+  [task recovery details](prototype_reliability.md). Do not edit the private store
+  while a job runs.
 - Model and retrieved content are untrusted data, with no tool execution. A
   suggestion can disclose sensitive combinations; user review authorizes that
   disclosure and does not prove anonymization. Raw data goes to the trusted model
