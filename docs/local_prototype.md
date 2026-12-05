@@ -8,111 +8,32 @@ not a legal assessment or a production confidentiality guarantee.
 
 ## Start
 
-The deployment inspected the supplied server before starting any GPU task. The
-existing generative model cache and `patent-agent` Conda environment were reused;
-the initial 0.6B model produced unsupported comparisons and failed manual review.
-The official Qwen3-4B-Instruct-2507 weights were then downloaded; the existing
-Conda environment was reused. No embedding process was running
-at inspection; its cached model and environment were preserved. GPU 5 was idle and is now allocated 65% of its 24 GB VRAM to generation.
-The root disk had only about 3 GB free and the large disk was not writable by
-this account. To avoid filling the root disk, the 7.6 GB model cache is stored
-in `/dev/shm/patent-generation-models` (126 GB available tmpfs, 240 GB available
-RAM at inspection). **This cache disappears after a server reboot**. For durable
-deployment, provide an authorized writable disk with at least 9 GB free and set
-`PATENT_MODEL_CACHE` to it. This is the remaining deployment limitation.
-
-On the GPU server, **only if the service is not already running**, run the deployed
-`~/patent-generation/serve_generation.sh` (a copy of `scripts/serve_generation.sh`):
+Use the scripts described in [setup and migration](setup_and_migration.md):
 
 ```bash
-umask 077
-mkdir -p ~/patent-generation
-PATENT_GENERATION_GPU=5 nohup bash ~/patent-generation/serve_generation.sh \
-  > ~/patent-generation/service.log 2>&1 < /dev/null &
-echo $! > ~/patent-generation/service.pid
+bash scripts/gpu.sh connect && bash scripts/gpu.sh start
+bash scripts/start.sh
 ```
 
-Check current GPU allocation before restarting; do not stop unrelated services.
-The script requires the downloaded cache and existing environment. After a reboot,
-repopulate the RAM cache (or use an approved persistent disk):
+`scripts/start_local_prototype.sh` still works and runs `scripts/start.sh`.
+`scripts/check_local_prototype.py` (run through `bash scripts/doctor.sh`) prints OK, WARN
+or FAIL for each requirement with the command that fixes it; exit code 2 means not ready.
+The launcher never opens SSH, changes a GPU, downloads a model or substitutes an external
+model. Run one worker only; an existing app is reused.
 
-```bash
-mkdir -p -m 700 /dev/shm/patent-generation-models
-HF_HUB_CACHE=/dev/shm/patent-generation-models \
-  ~/miniconda3/envs/patent-agent/bin/python -c \
-  "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-4B-Instruct-2507')"
-```
+### Deployment history
 
-The root disk and existing embedding cache are not used for the new weights. It binds only
-`127.0.0.1:8003`, disables request/output/access logs, and disables FlashInfer
-sampling because the installed CUDA compiler rejects its build flags. The simpler
-eager path avoids a new CUDA/toolchain installation. The script targets the
-installed vLLM 0.32.0 flags. SSH credentials are never stored in this repository.
-
-On the Mac, keep this tunnel running (enter the SSH password interactively):
-
-```bash
-ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
-  -o ServerAliveCountMax=3 \
-  -L 127.0.0.1:8003:127.0.0.1:8003 interns2026@172.24.32.217
-```
-
-In a second Mac terminal, from the repository root:
-
-```bash
-source .venv/bin/activate
-export PATENT_GENERATION_URL=http://127.0.0.1:8003/v1
-export PATENT_GENERATION_MODEL=Qwen/Qwen3-4B-Instruct-2507
-# Set only after approving the local disk and remote model server for raw input.
-export PATENT_PRIVATE_ENABLED=1
-export PATENT_GENERATION_TRUSTED=1
-python scripts/check_local_prototype.py
-# First setup or after frontend edits only:
-pnpm --dir frontend build
-bash scripts/start_local_prototype.sh
-```
-
-If the app-bundled Node rejects a native Rollup binary with a Team ID signature
-error, use an installed standalone Node on PATH. The verified runtime here was
-`~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node`.
-No dependency lockfile change is required. `.env.example` is documentation;
-variables must be exported explicitly.
-
-The preflight prints trust flags, the exact configured model and loopback URL,
-UI build status, and application availability. Missing trust flags, missing
-model configuration, unreachable/mismatched model or a missing UI build exits 2.
-An app shown as STOPPED is normal before launch. The standalone check exits 2
-for missing model/trust/build prerequisites. The launcher still permits saved-report
-and offline UI access when only model/trust configuration is unavailable; private
-model operations remain blocked, with repair instructions in the UI. The launcher never opens SSH,
-changes a GPU, downloads a model, or substitutes an embedding/external model.
-Run one worker only; an existing identified app is reused by the launcher. Stop
-with Ctrl+C and repeat the launcher to restart. New task cancellation and
-evidence-only generation retries are described in
-[the reliability guide](prototype_reliability.md).
-`diagnose_generation.py --call-public-example` remains available for an optional
-real chat check; `/models` discovery alone does not verify chat generation.
-
-Interactive SSH authentication succeeded at closeout. The existing tunnel and
-model discovery also succeeded. Read-only inspection found `/mnt/biometrics`
-(`/dev/sda`, ext4) with about 998 GB free, but its ACL does not grant
-`interns2026` traversal or write access. Home is on the root filesystem with only
-about 2.4 GB free. No safe writable persistent path is currently available.
-An administrator must provide an account-writable directory on the large disk
-and traversal access to it (for example `/mnt/biometrics/interns2026/patent-generation-models`);
-that example path has not been created or granted. No ACLs or GPU jobs were changed. After server reboot: authenticate to SSH, inspect GPU
-allocation and disk space, restore the same model cache with the command above,
-start the same service only on an authorized available GPU, then recreate the
-tunnel and rerun preflight. A persistent cache needs an explicitly authorized
-writable directory with **at least 9 GB free**. Set `PATENT_MODEL_CACHE` when
-starting the service after copying/downloading the same model there and checking
-`/v1/models` plus real generation. Do not put the 7.6 GB weights on the nearly
-full root filesystem. No persistent migration is claimed.
+The first deployment reused an existing `patent-agent` Conda environment and kept the
+weights in `/dev/shm` because the account had no writable persistent disk with room (the
+home filesystem had about 2.4 GB free; `/mnt/biometrics` was not writable by the account).
+`scripts/gpu.sh` finds and reuses those locations. **A `/dev/shm` cache disappears after a
+server reboot**; `bash scripts/gpu.sh download` restores it, or set `PATENT_MODEL_CACHE`
+to an authorized disk folder with at least 20 GB free. FlashInfer sampling stays disabled
+because the server's CUDA compiler rejects its build flags.
 
 ## Demo in the existing UI
 
-1. Open <http://127.0.0.1:8000>, select **Online research**, then expand
-   **Local invention → approved search → comparison report**.
+1. Open <http://127.0.0.1:8000>; **Invention search** is the first page.
 2. Enter a fictional insulin delivery patch with glucose feedback, a low-glucose
    pump cutoff, user-confirmed adjustment of scheduled basal delivery after a local
    time-zone change, and a removable phase-change reservoir cooling sleeve.
@@ -182,7 +103,7 @@ used only in isolated regression tests, never as acceptance evidence.
   and trusted model comparison only.
 - Reserved runs are never automatically resent, including after restart or a
   timeout. A completed private report reopens by its run URL; new jobs also appear in
-  the dedicated Private research history with state and creation time. If a request is
+  **Earlier runs** on the Invention search page with state and creation time. If a request is
   interrupted before report publication, inspect the draft's `run_id` and saved
   files; create a new draft and explicitly approve a new run to retry. New UI jobs have durable journals, cooperative cancellation and evidence
   checkpoints. Model generation can be retried as a separate immutable version

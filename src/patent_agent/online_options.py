@@ -18,6 +18,7 @@ class OnlineOptions:
     retriever: str = 'bm25'
     mode: str = 'online'
     fetch_originals: bool = False  # private workflow only
+    fallback_lookups: bool = False  # Google Patents / OpenAlex lookups by public identifier; private workflow only
     web_model: str = ''
 
     def __post_init__(self):

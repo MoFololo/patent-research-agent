@@ -225,7 +225,7 @@ def save_original(root, data):
     return digest
 
 
-def acquire(document, root, fetcher):
+def acquire(document, root, fetcher, fallbacks=False, lookup=None):
     """Attach a saved original and/or fuller text. Failures only add notes."""
     def use_pdf(fetched):
         text, pages, total = read_pdf(fetched.data)
@@ -249,30 +249,98 @@ def acquire(document, root, fetcher):
         except SourceError as exc:
             document.notes.append('Original not obtained: ' + str(exc))
 
+    def read_page(url, upgrade_abstract=False):
+        fetched = attempt(url)
+        if document.original or fetched is None or fetched.kind != 'html':
+            return
+        page = PageParser()
+        try:
+            page.feed(fetched.data.decode(fetched.charset, 'replace'))
+        except LookupError:
+            page.feed(fetched.data.decode('utf-8', 'replace'))
+        document.doi = document.doi or page.meta.get('citation_doi', '').removeprefix('https://doi.org/')
+        if page.title.strip() and document.title == document.source_url:
+            document.title = ' '.join(page.title.split())[:500]
+        link = page.meta.get('citation_pdf_url')
+        if link:
+            attempt(urljoin(fetched.url, link))
+        text = page.text()
+        if len(text) >= 400 and (document.content_scope == 'metadata' or upgrade_abstract and
+                                 document.content_scope == 'abstract' and len(text) > 2 * len(document.text or '')):
+            document.text, document.content_scope = text, 'web_page'
+            document.notes.append('Text comes from the web page' + ('.' if document.original else '; no original file saved.'))
+
     tried = set()
     for url in document.pdf_urls[:2]:
         tried.add(url)
         attempt(url)
         if document.original:
             return document
-    if not document.page_url or document.page_url in tried:
+    if document.page_url and document.page_url not in tried:
+        tried.add(document.page_url)
+        read_page(document.page_url)
+    if document.original or not fallbacks:
         return document
-    fetched = attempt(document.page_url)
-    if document.original or fetched is None:
-        return document
-    page = PageParser()
-    try:
-        page.feed(fetched.data.decode(fetched.charset, 'replace'))
-    except LookupError:
-        page.feed(fetched.data.decode('utf-8', 'replace'))
-    document.doi = document.doi or page.meta.get('citation_doi', '').removeprefix('https://doi.org/')
-    if page.title.strip() and document.title == document.source_url:
-        document.title = ' '.join(page.title.split())[:500]
-    link = page.meta.get('citation_pdf_url')
-    if link:
-        attempt(urljoin(fetched.url, link))
-    text = page.text()
-    if document.content_scope == 'metadata' and len(text) >= 400:
-        document.text, document.content_scope = text, 'web_page'
-        document.notes.append('Text comes from the web page' + ('.' if document.original else '; no original file saved.'))
+    # The returned host refused or had no file: look the same public identifier up elsewhere.
+    number = patent_number(document)
+    if number:
+        url = f'https://patents.google.com/patent/{number}/en'
+        if url not in tried:
+            tried.add(url)
+            document.notes.append(f'Trying Google Patents for {number}.')
+            read_page(url, upgrade_abstract=True)
+    if document.content_scope in ('abstract', 'metadata', 'web_page') and document.doi and not document.original:
+        from patent_agent.online_sources import PublicTransport
+        for url in openalex_pdf_urls(document.doi, lookup or PublicTransport())[:2]:
+            if url not in tried:
+                tried.add(url)
+                attempt(url)
+                if document.original:
+                    document.notes.append('Original found through OpenAlex open-access locations.')
+                    break
     return document
+
+
+PATENT_NUMBER = re.compile(r'^(US|EP|WO|CN|JP|KR|DE|GB|FR|CA|AU|TW|RU|ES|IT|NL|SE|CH|AT|BR|IN|MX)\d{4,}([A-Z]\d?)?$')
+FALLBACK_HOSTS = {'google_patents': 'https://patents.google.com/ (patent number of a returned result only)',
+                  'openalex': 'https://api.openalex.org/works/ (DOI of a returned result only)'}
+
+
+def patent_number(document):
+    """Publication number of a patent result, when one of its identifiers has the usual form."""
+    for value in (document.source_id, getattr(document, 'publication_number', '')):
+        value = re.sub(r'[\s,/-]', '', str(value or '')).upper()
+        if document.kind == 'patent' and PATENT_NUMBER.match(value):
+            return value
+    return ''
+
+
+def google_patent_ids(number):
+    """At most two spellings Google Patents may use: as given, then the usual full form
+    (US 2011/015142 -> US20110015142A1; kind code A1 or B1 added when missing)."""
+    match = re.match(r'^([A-Z]{2})(\d+)([A-Z]\d?)?$', number)
+    country, digits, kind = match.groups()
+    if country == 'US' and len(digits) == 10 and digits[:2] in ('19', '20'):
+        digits = digits[:4] + '0' + digits[4:]  # Europe PMC drops the leading zero of the serial
+    if not kind:
+        kind = 'B1' if country == 'KR' else 'A1'
+    elif len(kind) == 1 and country in ('KR', 'US', 'CN', 'JP'):
+        kind += '1' if not (country == 'CN' and kind in 'AUY') else ''
+    full = country + digits + kind
+    return [number] if full == number else [number, full]
+
+
+def openalex_pdf_urls(doi, lookup):
+    """Open-access PDF links that OpenAlex lists for a DOI. Only the DOI is sent."""
+    from urllib.parse import quote
+    try:
+        payload = json.loads(lookup.get('https://api.openalex.org/works/doi:' + quote(doi.strip(), safe='/') +
+                                        '?select=locations,best_oa_location'))
+    except (SourceError, ValueError):
+        return []
+    urls = []
+    for location in [payload.get('best_oa_location') or {}] + list(payload.get('locations') or []):
+        url = (location or {}).get('pdf_url')
+        if isinstance(url, str) and url.startswith(('https://', 'http://')) and url not in urls:
+            urls.append(url)
+    return urls

@@ -9,6 +9,7 @@ import { CandidateExplorer } from "./components/CandidateExplorer";
 import { ReportViewer } from "./components/ReportViewer";
 import { OnlineResearch } from "./components/OnlineResearch";
 import { About } from "./components/About";
+import { LocalInvention } from "./components/LocalInvention";
 function initialRun() {
   const id = location.hash.slice(1);
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -18,7 +19,9 @@ function initialRun() {
     : null;
 }
 export default function App() {
-  const [page, setPage] = useState<"research" | "about" | "online">(() => (location.hash.startsWith("#online:") || location.hash.startsWith("#private:")) ? "online" : "research");
+  type Page = "invention" | "research" | "about" | "online";
+  const [page, setPage] = useState<Page>(() =>
+    location.hash.startsWith("#online:") ? "online" : initialRun() ? "research" : "invention");
   const [runId, setRunId] = useState<string | null>(initialRun);
   const [tab, setTab] = useState<"candidates" | "report">("candidates");
   const [initialQuery, setInitialQuery] = useState("");
@@ -94,30 +97,32 @@ export default function App() {
             className="brand"
             onClick={(e) => {
               e.preventDefault();
-              setPage("research");
+              setPage("invention");
             }}
           >
             <strong>PATENT RESEARCH</strong>
           </a>
           <nav aria-label="Main navigation">
-            <button
-              className={page === "research" ? "current" : ""}
-              onClick={() => setPage("research")}
-            >
-              Research
-            </button>
-            <button
-              className={page === "about" ? "current" : ""}
-              onClick={() => setPage("about")}
-            >
-              About
-            </button>
-            <button className={page === "online" ? "current" : ""} onClick={() => setPage("online")}>Online research</button>
+            {([
+              ["invention", "Invention search"],
+              ["online", "Public online search"],
+              ["research", "Offline corpus"],
+              ["about", "About"],
+            ] as [Page, string][]).map(([key, label]) => (
+              <button
+                key={key}
+                className={page === key ? "current" : ""}
+                aria-current={page === key ? "page" : undefined}
+                onClick={() => setPage(key)}
+              >
+                {label}
+              </button>
+            ))}
           </nav>
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        {page === "online" ? <OnlineResearch /> : page === "about" ? (
+        {page === "invention" ? <LocalInvention /> : page === "online" ? <OnlineResearch /> : page === "about" ? (
           <About />
         ) : !runId ? (
           <ResearchHome

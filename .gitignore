@@ -35,6 +35,7 @@ finite-lifespan-nn/
 # Python packaging outputs
 build/
 dist/
+!frontend/dist/
 *.egg-info/
 
 # Frontend package-manager cache

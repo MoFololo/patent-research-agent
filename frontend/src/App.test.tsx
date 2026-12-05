@@ -56,6 +56,7 @@ it("submits once, loads report results, and reuses the UUID after a transport fa
     .mockRejectedValueOnce(new Error("Interrupted request"))
     .mockResolvedValue(job);
   const user = setup();
+  await user.click(screen.getByRole("button", { name: "Offline corpus" }));
   await user.type(screen.getByLabelText("Research query"), "public fixture");
   await user.click(screen.getByRole("checkbox"));
   await user.click(screen.getByRole("button", { name: "Start Research" }));
@@ -112,7 +113,23 @@ it('reopens a private run directly in the local invention workflow', async () =>
   try {
     setup();
     expect(await screen.findByRole('button', { name: 'View and download private report' })).toBeVisible();
-    expect(await screen.findByText(/Local analysis generated/)).toBeVisible();
+    expect(await screen.findByText(/Report written/)).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('opens on the invention search with a readiness panel that says how to fix each service', async () => {
+  history.replaceState(null, '', '/');
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => ({ ok: true, json: async () => path === '/api/runtime' ? {
+    state: 'blocked', model: 'm', message: 'x', services: [
+      { key: 'generation', name: 'Local generation model', state: 'down', detail: 'unreachable', fix: 'Run bash scripts/gpu.sh status' },
+      { key: 'web_search', name: 'OpenAI web search (optional source)', state: 'missing', detail: 'no key', fix: 'Add OPENAI_API_KEY' }] }
+    : { runs: [], unreadable: 0, status: 'ready', document_count: 1 } })));
+  try {
+    setup();
+    expect(screen.getByRole('heading', { name: 'Search prior art for your invention' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Invention search' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByText(/Fix: Run bash scripts\/gpu.sh status/)).toBeVisible();
+    expect(screen.getByText(/Fix: Add OPENAI_API_KEY/)).toBeVisible();
   } finally { vi.unstubAllGlobals(); }
 });

@@ -19,7 +19,7 @@ cd ..
 python -m uvicorn patent_agent.web:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open http://127.0.0.1:8000 and choose **Online research**. Enter the original
+Open http://127.0.0.1:8000 and choose **Public online search**. Enter the original
 question, review/edit up to three queries, select services, limits, dates and
 retrieval method, then approve the public content and settings. Semicolons and
 newlines split literal clauses; a keyword query stays unchanged. This simple

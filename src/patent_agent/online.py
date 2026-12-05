@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from datetime import datetime, timezone
 import os
+import threading
 import time
 from uuid import uuid4
 
@@ -21,10 +22,12 @@ from patent_agent.staged_retrieval import LocalRanker
 from patent_agent.embedding_client import EmbeddingClient, EmbeddingClientError
 from patent_agent.errors import CacheError
 from patent_agent.evidence import source_windows, feature_tokens
-from patent_agent.task_control import checkpoint, check
+from patent_agent.task_control import parallel, checkpoint, check
 from patent_agent.identity import merge_documents
 from patent_agent.originals import PublicFetcher, acquire
 from patent_agent.web_search import OpenAIWebSearch
+
+FETCH_WORKERS = 4  # parallel document downloads
 
 LIMITATIONS = [
     "Public/fictional questions only. No automatic redaction or confidential-invention approval exists.",
@@ -167,44 +170,84 @@ def literal(value):
     return value
 
 
+SUPPORT_LABEL = {'supported': 'supported by the quote', 'partly_supported': 'partly supported by the quote',
+                 'not_supported': 'NOT supported by the quote'}
+
+
 def render_online(report):
-    lines = ["# Public research report", "", "## Research question", literal(report["query"]),
-             "", "## Search scope", literal(json.dumps(report.get("configuration", {"legacy": "Europe PMC; 5 results/source"})))]
-    for source in report["searches"]:
-        lines.append(f"- {source['source']}: {source['status']}; returned {source.get('returned', 0)}; "
-                     f"total hits {source.get('total_hits', 'unknown')}; {source.get('error') or 'no search error'}")
-    for plan in report.get("query_plan", []):
-        lines.append(f"{plan['query_id']}: {literal(plan['search_text'])} ({plan['method']})")
-    for search in report["searches"]:
-        lines.append(literal(json.dumps(search, ensure_ascii=False)))
-    lines += ["", "## Retrieved or scanned papers and patents (unverified candidates)"]
-    for doc in report["documents"]:
-        lines += [f"- {literal(doc['title'])} — {doc['kind']}, {doc['content_scope']}",
-                  f"  Source: {doc['source_url']}; ID: {literal(doc['source_id'])}",
-                  f"  Creators: {literal(doc['creators'] or 'not supplied')}; date: {literal(doc['date'] or 'not supplied')}",
-                  f"  Retrieved: {doc['fetched_at']}; origin: {doc.get('origin', 'current_search')}; SHA-256: {doc['content_hash']}",
-                  "  " + literal(" ".join(doc["notes"]))]
-        if doc.get('found_by'):
-            lines.append('  Found by: ' + ', '.join(literal(x) for x in dict.fromkeys(f['source'] for f in doc['found_by'])))
-        if doc.get('original'):
-            o = doc['original']
-            lines.append(f"  Original file saved: SHA-256 {o['sha256']}; {o['size']} bytes; {o['media_type']}; obtained {o['fetched_at']}; from {literal(o['source_url'])}")
-    lines += ["", "## Evidence-based findings", literal(report["generation"]["status"]), literal(report["generation"]["message"])]
+    """Readable report first (summary, invention, findings with citations, evidence), raw
+    search and approval records last."""
+    private = report.get('private_context')
+    support = (private or {}).get('support_check') or {}
+    verdicts = {(r['section'], r['index'], r['citation']): r for r in support.get('items', [])}
+
+    def cite(section, index, citation):
+        line = f"  [{citation['id']}](#evidence-{citation['id'].lower()}) “{literal(citation['quote'])}”"
+        row = verdicts.get((section, index, citation['id']))
+        if row:
+            line += f" — support check: {SUPPORT_LABEL[row['verdict']]}; {literal(row['reason'])}"
+        return line
+
+    docs = report["documents"]
+    ok = [s for s in report["searches"] if s.get("status") == "ok"]
+    lines = ["# Local invention comparison report" if private else "# Public research report", "", "## Summary"]
+    lines.append(f"- Searches: {len(ok)} of {len(report['searches'])} succeeded across "
+                 f"{len({s['source'] for s in report['searches']})} sources.")
+    lines.append(f"- Materials: {len(docs)} documents, {sum(1 for d in docs if d.get('original'))} original PDFs saved; "
+                 f"{len(report['evidence'])} evidence passages selected "
+                 f"({report.get('retrieval', {}).get('method', 'bm25')}).")
+    generation = report["generation"]
+    lines.append("- Report text: " + ("written by the local model; every quote matches the saved text."
+                                      if generation["status"] == "generated_citations_checked" else
+                                      "not generated (" + literal(generation["message"]) + "); evidence only."))
+    if support.get('status') == 'checked':
+        c = support['counts']
+        lines.append(f"- Support check (second model reading of each citation): {c['supported']} supported, "
+                     f"{c['partly_supported']} partly supported, {c['not_supported']} not supported. "
+                     "This is itself a model judgment; read the quotes.")
+    elif support:
+        lines.append("- Support check: not available (" + literal(support.get('message', support.get('status', ''))) + ").")
+    lines.append("- None of this is a legal opinion on novelty, validity or infringement.")
+    if private:
+        lines += ["", "## Original invention (private)", literal(private['invention']),
+                  "", "## Invention technical features (local model proposal)"]
+        lines += ['- ' + literal(x) for x in private['features']]
+        if private.get('questions'):
+            lines += ['', '## Research questions (local model proposal)'] + ['- ' + literal(x) for x in private['questions']]
+        lines += ['', '## Feature evidence coverage (local model; meaning unverified)',
+                  'Comparisons are limited to obtained excerpts. Patent abstracts do not establish the contents of full claims or descriptions. Not retrieved does not mean absent from prior art.']
+        coverage = {row['feature_index']: row for row in private.get('feature_coverage', [])}
+        for index, feature in enumerate(private['features']):
+            row = coverage.get(index)
+            candidates = [e for e in report['evidence'] if index in e.get('feature_indices', [])]
+            lines.append(f"### F{index + 1}: {literal(feature)}")
+            lines.append('Candidate evidence (' + ('semantic similarity' if report.get('retrieval', {}).get('method') == 'embedding' else 'BM25 overlap') + ', not verified): ' + (', '.join(
+                f"[{e['citation_id']}](#evidence-{e['citation_id'].lower()})" for e in candidates) or 'insufficient retrieved material'))
+            if row:
+                lines.append('Model comparison: ' + row['status'] + ': ' + literal(row['text']))
+                if row.get('comparison'):
+                    lines.append('Similarities and differences: ' + literal(row['comparison']))
+                if row.get('gaps'):
+                    lines.append('Still without evidence: ' + literal(row['gaps']))
+                for citation in row['citations']:
+                    lines.append(cite('feature_coverage', index, citation).strip())
+            else:
+                lines.append('insufficient_evidence: No validated model coverage assessment available.')
+    lines += ["", "## Evidence-based findings", literal(generation["message"])]
     for key, heading in (("findings", "Source-reported facts (not independently verified)"), ("differences", "Model comparisons and inferences"), ("limitations", "Missing material and unverified questions")):
         lines += ["", "### " + heading]
         if not report["analysis"]:
             lines.append("No synthesized analysis generated.")
         else:
-            for claim in report["analysis"][key]:
-                cited = {e['citation_id']: e for e in report['evidence']}
+            cited = {e['citation_id']: e for e in report['evidence']}
+            for index, claim in enumerate(report["analysis"][key]):
                 scopes = {cited[c['id']]['content_scope'] for c in claim['citations']}
                 scope = ('obtained abstract(s)' if scopes == {'abstract'} else
                          'obtained excerpts (' + ', '.join(sorted(scopes)) + ')')
-                lines.append('Scope of this observation: ' + scope +
-                             '; full source content and absence of unmentioned features are not established.')
                 lines.append("- " + literal(claim["text"]))
                 for citation in claim["citations"]:
-                    lines.append(f"  [{citation['id']}](#evidence-{citation['id'].lower()}) “{literal(citation['quote'])}”")
+                    lines.append(cite(key, index, citation))
+                lines.append('  Scope: ' + scope + '; full source content and absence of unmentioned features are not established.')
     lines += ["", "## References and saved evidence"]
     for e in report["evidence"]:
         saved = ''
@@ -215,43 +258,34 @@ def render_online(report):
         lines += [f"### Evidence {e['citation_id']} · {e['content_scope']}",
                   f"[Original source]({e['source_url']}){saved} · saved text offsets [{e['source_start']}, {e['source_end']})",
                   f"Document: {e['document_id']} · SHA-256: {e['content_hash']}", literal(e["excerpt"])]
-    lines += ["", "## Generation and retrieval validation", literal(json.dumps(report["generation"])), literal(json.dumps(report.get("retrieval", {})))]
+    lines += ["", "## Retrieved or scanned papers and patents (unverified candidates)"]
+    for doc in docs:
+        lines += [f"- {literal(doc['title'])} — {doc['kind']}, {doc['content_scope']}",
+                  f"  Source: {doc['source_url']}; ID: {literal(doc['source_id'])}",
+                  f"  Creators: {literal(doc['creators'] or 'not supplied')}; date: {literal(doc['date'] or 'not supplied')}",
+                  f"  Retrieved: {doc['fetched_at']}; origin: {doc.get('origin', 'current_search')}; SHA-256: {doc['content_hash']}",
+                  "  " + literal(" ".join(doc["notes"]))]
+        if doc.get('found_by'):
+            lines.append('  Found by: ' + ', '.join(literal(x) for x in dict.fromkeys(f['source'] for f in doc['found_by'])))
+        if doc.get('original'):
+            o = doc['original']
+            lines.append(f"  Original file saved: SHA-256 {o['sha256']}; {o['size']} bytes; {o['media_type']}; obtained {o['fetched_at']}; from {literal(o['source_url'])}")
+    lines += ["", "## Search record"]
+    for source in report["searches"]:
+        lines.append(f"- {source['source']}: {source['status']}; query {literal(source.get('search_text', ''))}; returned {source.get('returned', 0)}; "
+                     f"total hits {source.get('total_hits', 'unknown')}; {source.get('error') or 'no search error'}")
+    for plan in report.get("query_plan", []):
+        lines.append(f"{plan['query_id']}: {literal(plan['search_text'])} ({plan['method']})")
     lines += ["", "## Limitations"] + ["- " + x for x in report["limitations"]]
-    if report.get('private_context'):
-        context = report['private_context']
-        lines[0] = '# Local invention comparison report'
-        lines += ['', '## Original invention (private)', literal(context['invention']),
-                  '', '## Invention technical features (local model proposal)']
-        lines += ['- ' + literal(x) for x in context['features']]
-        if context.get('questions'):
-            lines += ['', '## Research questions (local model proposal)'] + ['- ' + literal(x) for x in context['questions']]
-        lines += ['', '## Feature evidence coverage (local model; meaning unverified)',
-                  'Comparisons are limited to obtained excerpts. Patent abstracts do not establish the contents of full claims or descriptions. Not retrieved does not mean absent from prior art.']
-        coverage = {row['feature_index']: row for row in context.get('feature_coverage', [])}
-        for index, feature in enumerate(context['features']):
-            row = coverage.get(index)
-            candidates = [e for e in report['evidence'] if index in e.get('feature_indices', [])]
-            lines.append(f"### F{index + 1}: {literal(feature)}")
-            lines.append('Candidate evidence (' + ('semantic similarity' if report.get('retrieval', {}).get('method') == 'embedding' else 'BM25 overlap') + ', not verified): ' + (', '.join(
-                f"[{e['citation_id']}](#evidence-{e['citation_id'].lower()})" for e in candidates) or 'insufficient retrieved material'))
-            if row:
-                lines.append('Scope: obtained evidence excerpts only; full patent content unknown.')
-                lines.append('Model comparison: ' + row['status'] + ': ' + literal(row['text']))
-                if row.get('comparison'):
-                    lines.append('Similarities and differences: ' + literal(row['comparison']))
-                if row.get('gaps'):
-                    lines.append('Still without evidence: ' + literal(row['gaps']))
-                for citation in row['citations']:
-                    lines.append(f"[{citation['id']}](#evidence-{citation['id'].lower()}) “{literal(citation['quote'])}”")
-            else:
-                lines.append('insufficient_evidence: No validated model coverage assessment available.')
-        lines += ['', '## Disclosure approval', literal(json.dumps(context['approval'], ensure_ascii=False))]
-    if report.get('private_context'):
-        start = lines.index('## Invention technical features (local model proposal)')
-        end = lines.index('## Disclosure approval')
-        matrix = lines[start:end]
-        del lines[start:end]
-        lines[4:4] = [''] + matrix + ['']
+    lines += ["", "## Appendix: exact records", "### Research question", literal(report["query"]),
+              "### Search scope", literal(json.dumps(report.get("configuration", {"legacy": "Europe PMC; 5 results/source"})))]
+    for search in report["searches"]:
+        lines.append(literal(json.dumps(search, ensure_ascii=False)))
+    lines += ["### Generation and retrieval validation", literal(json.dumps(generation)), literal(json.dumps(report.get("retrieval", {})))]
+    if support:
+        lines += ["### Support check", literal(json.dumps(support, ensure_ascii=False))]
+    if private:
+        lines += ['### Disclosure approval', literal(json.dumps(private['approval'], ensure_ascii=False))]
     return "\n\n".join(lines) + "\n"
 
 
@@ -283,15 +317,22 @@ def run_online(*, query, public_query, root=None, sources=None, generator=None, 
                     **({'private_context': private_context} if private_context is not None else {})})
     save_checkpoint()
     progress("search")
+    lock = threading.RLock()
     if options.mode == "online":
-        for item in plan:
-            for source in sources:
+        # Channels run at the same time; each one sends its queries in turn. Results are
+        # recorded in plan order (query, then source) whatever order they finish in.
+        slots = {}
+
+        def search_channel(source_index):
+            source = sources[source_index]
+            for item_index, item in enumerate(plan):
                 cursor = "*"
                 for page in range(1, options.pages + 1):
                     context = {"query_id": item["query_id"], "search_text": item["search_text"], "page": page,
                                "date_from": options.date_from, "date_to": options.date_to,
                                "page_size": options.page_size, "open_access_only_epmc": options.open_access_only}
                     check()
+                    key = (item_index, source_index, page)
                     try:
                         found, search = source.search(item["search_text"], limit=options.page_size, page=page,
                             cursor=cursor, date_from=options.date_from, date_to=options.date_to,
@@ -299,41 +340,59 @@ def run_online(*, query, public_query, root=None, sources=None, generator=None, 
                         for d in found:
                             d.found_by = [{"source": d.source, "source_id": d.source_id, "source_url": d.source_url,
                                            "query_id": item["query_id"]}]
-                        pending.extend((source, d) for d in found)
-                        searches.append({**search, **context, "result_ids": [d.source_id for d in found]})
-                        save_checkpoint()
+                        record = ({**search, **context, "result_ids": [d.source_id for d in found]}, [(source, d) for d in found])
                         cursor = search.get("next_cursor")
-                        if not cursor:
-                            break
                     except SourceError as exc:
-                        searches.append({"source": source.name, "kind": source.kind, "status": "failed",
-                                         "error": str(exc), "returned": 0, **context})
+                        record = ({"source": source.name, "kind": source.kind, "status": "failed",
+                                   "error": str(exc), "returned": 0, **context}, [])
+                        cursor = None
+                    with lock:
+                        slots[key] = record
+                        searches[:] = [slots[k][0] for k in sorted(slots)]
+                        pending[:] = [pair for k in sorted(slots) for pair in slots[k][1]]
                         save_checkpoint()
+                    if not cursor:
                         break
+
+        parallel(search_channel, range(len(sources)), workers=len(sources))
     progress("fetch")
     fetched = set()
+    fetcher = None
     if options.fetch_originals:
         owner = {id(d): source for source, d in pending}
         pending = [(owner[id(d)], d) for d in merge_documents([d for _, d in pending])]
         fetcher = PublicFetcher()
         fetch_deadline = time.monotonic() + 600
+    work = []
     for source, document in pending:
-        check()
         identity = (document.source, document.source_id)
-        if identity in fetched:
-            continue
-        fetched.add(identity)
+        if identity not in fetched:
+            fetched.add(identity)
+            work.append((source, document))
+
+    def fetch_one(pair):
+        source, document = pair
+        check()
         try:
-            documents.append(source.fetch(document))
+            document = source.fetch(document)
         except SourceError as exc:
             document.notes.append(str(exc))
-            documents.append(document)
         if options.fetch_originals:
             if time.monotonic() < fetch_deadline:
-                acquire(documents[-1], root, fetcher)
+                acquire(document, root, fetcher, fallbacks=options.fallback_lookups)
             else:
-                documents[-1].notes.append('Original not attempted: download time budget used.')
-        save_checkpoint()
+                document.notes.append('Original not attempted: download time budget used.')
+        return document
+
+    done = {}
+
+    def fetched_one(index, document):
+        with lock:
+            done[index] = document
+            documents[:] = [done[i] for i in sorted(done)]
+            save_checkpoint()
+    # A few downloads at once; each host still sees one request per document.
+    documents[:] = parallel(fetch_one, work, workers=FETCH_WORKERS if options.fetch_originals else 1, on_done=fetched_one)
     if options.fetch_originals:
         documents = merge_documents(documents)  # the same file or text found under different identifiers
     records, duplicates = pack_documents(documents)

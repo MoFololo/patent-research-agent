@@ -12,7 +12,6 @@ it('binds approval to the reviewed queries and recipients and keeps original out
   }));
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LocalInvention /></QueryClientProvider>);
   const user = userEvent.setup();
-  await user.click(screen.getByText('Local invention → approved search → comparison report'));
   await user.type(screen.getByLabelText('Original invention'), 'PRIVATE_CANARY');
   await user.click(screen.getByRole('button', { name: 'Prepare with local model' }));
   await user.click(await screen.findByRole('button', { name: 'Review exact disclosure plan' }));
@@ -51,7 +50,7 @@ it('cancels a real task endpoint and regenerates saved evidence as a new version
   const user=userEvent.setup();
   expect(await screen.findByText(/Model service: ready/)).toBeVisible();
   await user.click(await screen.findByRole('button',{name:'Cancel task'}));
-  expect(await screen.findByText(/paper · Papers: failed/)).toBeVisible();
+  expect(await screen.findByRole('cell', { name: /failed: Source timeout/ })).toBeVisible();
   const retry=await screen.findByRole('button',{name:'Regenerate from saved evidence (no search)'});
   await waitFor(()=>expect(retry).toBeEnabled());
   await user.click(retry);

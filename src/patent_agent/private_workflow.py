@@ -15,7 +15,18 @@ from patent_agent.generation import GenerationClient, GenerationError
 from patent_agent.online import run_online, regenerate_report
 from patent_agent.task_control import current
 from patent_agent.online_options import OnlineOptions
+from patent_agent.originals import FALLBACK_HOSTS
 from patent_agent.web_search import ENDPOINT, INSTRUCTIONS, search_model
+
+
+def support_check(client, analysis, coverage, evidence):
+    """Optional second reading of every citation; its failure never discards the report."""
+    if not hasattr(client, 'check_support'):
+        return {'status': 'not_run', 'message': 'This model client has no support check.'}
+    try:
+        return client.check_support(analysis, coverage, evidence)
+    except GenerationError as exc:
+        return {'status': 'unavailable', 'message': str(exc)}
 
 
 class ApprovalError(ValueError):
@@ -96,6 +107,8 @@ class PrivateWorkflow:
                                           'note': 'OpenAI searches the web based on the approved queries and may rephrase them.'}
             if options.fetch_originals and options.mode == 'online':
                 envelope['document_downloads'] = 'Public HTTPS hosts of returned results; only the document URL is requested.'
+            if options.fallback_lookups and options.fetch_originals and options.mode == 'online':
+                envelope['fallback_lookups'] = FALLBACK_HOSTS
             review = {'id': str(uuid4()), 'sha256': hashlib.sha256(canonical(envelope).encode()).hexdigest(), 'envelope': envelope}
             draft['review'] = review  # new revision always invalidates previous approval
             self.save(draft)
@@ -139,6 +152,7 @@ class PrivateWorkflow:
             def generate(self, _query, evidence):
                 analysis = client.generate(invention, evidence)
                 context['feature_coverage'] = client.assess_features(draft['features'], evidence)
+                context['support_check'] = support_check(client, analysis, context['feature_coverage'], evidence)
                 return analysis
             @property
             def last_metadata(self):
@@ -158,11 +172,13 @@ class PrivateWorkflow:
         import copy
         context = copy.deepcopy(saved['private_context'])
         context.pop('feature_coverage', None)
+        context.pop('support_check', None)
         client = self.client()
         class OriginalContext:
             def generate(self, _query, evidence):
                 result = client.generate(context['invention'], evidence)
                 context['feature_coverage'] = client.assess_features(context['features'], evidence)
+                context['support_check'] = support_check(client, result, context['feature_coverage'], evidence)
                 return result
             @property
             def last_metadata(self):

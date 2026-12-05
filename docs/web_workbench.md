@@ -1,7 +1,7 @@
 # Local academic research workbench
 
 The original **Research** tab remains the offline workflow described below. The
-new **Online research** tab has its own explicit Europe PMC disclosure checkbox,
+new **Public online search** tab has its own explicit Europe PMC disclosure checkbox,
 reviewed queries, multiple sources, real search/fetch/retrieval/generation stages,
 saved materials, persistent history, local-library reuse and optional local synthesis. See [online research](online_research.md). Statements below about no
 outbound calls and ephemeral reports apply only to the offline route.

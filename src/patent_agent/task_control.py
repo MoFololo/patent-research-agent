@@ -123,11 +123,49 @@ def operation(kind):
     if control:
         control.check()
         counter = 'external_requests' if kind.startswith('external') else 'model_requests'
-        control.update(in_flight=kind, **{counter: control.row.get(counter, 0) + 1})
+        with control.lock:  # several channels may run at once
+            control.active = getattr(control, 'active', 0) + 1
+            control.update(in_flight=kind, **{counter: control.row.get(counter, 0) + 1})
     try:
         yield
     finally:
         if control:
-            control.update(in_flight=None)
+            with control.lock:
+                control.active -= 1
+                if not control.active:
+                    control.update(in_flight=None)
     if control:
         control.check()
+
+
+def parallel(function, items, workers, on_done=lambda index, value: None):
+    """Ordered results of function(item) on a few threads that share the task's
+    cancellation and deadline. The first exception stops queued items and is raised."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    items = list(items)
+    if workers <= 1 or len(items) <= 1:
+        results = []
+        for index, item in enumerate(items):
+            results.append(function(item))
+            on_done(index, results[-1])
+        return results
+    control = current()
+
+    def bound(item):
+        if control is None:
+            return function(item)
+        with control.bind():
+            return function(item)
+    results = [None] * len(items)
+    executor = ThreadPoolExecutor(max_workers=min(workers, len(items)), thread_name_prefix='patent-channel')
+    try:
+        futures = {executor.submit(bound, item): index for index, item in enumerate(items)}
+        for future in as_completed(futures):
+            index = futures[future]
+            results[index] = future.result()
+            on_done(index, results[index])
+    except BaseException:
+        executor.shutdown(wait=True, cancel_futures=True)
+        raise
+    executor.shutdown(wait=True)
+    return results

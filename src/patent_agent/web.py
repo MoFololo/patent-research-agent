@@ -108,7 +108,7 @@ class ReviewInput(BaseModel):
     mode: Literal['online', 'library'] = 'online'
 
     def options(self):
-        return OnlineOptions(**self.model_dump(), fetch_originals=self.mode == 'online')
+        return OnlineOptions(**self.model_dump(), fetch_originals=self.mode == 'online', fallback_lookups=self.mode == 'online')
 
     @model_validator(mode='after')
     def valid_options(self):
@@ -181,8 +181,9 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
     async def local_boundary(request: Request, call_next):
         # No CORS. Reject browser cross-origin requests, including simple form POSTs.
         origin = request.headers.get("origin")
+        port = os.environ.get("PATENT_APP_PORT", "8000")
         allowed = {"http://127.0.0.1:5173", "http://localhost:5173",
-                   "http://127.0.0.1:8000", "http://localhost:8000"}
+                   f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
         if origin and origin not in allowed:
             return JSONResponse({"detail": "Use the local workbench origin."}, status_code=403)
         if request.headers.get("sec-fetch-site") == "cross-site" and not (
@@ -461,22 +462,45 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
 
     @app.get('/api/runtime')
     def runtime():
-        extras = {'web_search': 'configured' if os.getenv('OPENAI_API_KEY', '').strip() else 'missing OPENAI_API_KEY',
-                  'embedding': embedding_state()}
+        """Readiness of everything the private invention flow needs, with a fix for each gap."""
+        tunnel_fix = 'Run bash scripts/gpu.sh status, then bash scripts/gpu.sh connect or start.'
+        services = []
         missing = [name for name in ('PATENT_PRIVATE_ENABLED', 'PATENT_GENERATION_TRUSTED') if os.getenv(name) != '1']
+        services.append({'key': 'approval', 'name': 'Private mode approved', 'state': 'missing' if missing else 'ready',
+                         'detail': ('Not enabled: ' + ', '.join(missing)) if missing else 'Local storage and model server approved for private text',
+                         'fix': 'Add ' + ', '.join(n + '=1' for n in missing) + ' to .env.local after approving them, then restart the app.' if missing else ''})
+        state, model, message = 'blocked', os.getenv('PATENT_GENERATION_MODEL', ''), ''
         try:
             client = private.client()
-            result = client.health_check()
-            return {**extras, 'state': 'ready', 'model': client.model, 'message': 'Model discovery reachable through configured loopback service; chat verified only by actual generation.'}
+            client.health_check()
+            state, model = 'ready', client.model
+            message = 'Model discovery reachable through configured loopback service; chat verified only by actual generation.'
         except GenerationError as exc:
-            return {**extras, 'state': 'blocked', 'model': os.getenv('PATENT_GENERATION_MODEL', ''),
-                    'message': ('Set ' + ', '.join(missing) + '=1 only for approved storage/server.' if missing else str(exc)),
-                    'action': 'Check exported generation URL/model and SSH tunnel; run scripts/check_local_prototype.py.'}
+            message = 'Set ' + ', '.join(missing) + '=1 only for approved storage/server.' if missing else str(exc)
+        if not missing:
+            configured = os.getenv('PATENT_GENERATION_URL') and os.getenv('PATENT_GENERATION_MODEL')
+            services.append({'key': 'generation', 'name': 'Local generation model', 'state': 'ready' if state == 'ready' else ('missing' if not configured else 'down'),
+                             'detail': f"{model} via {os.getenv('PATENT_GENERATION_URL', '')}" if state == 'ready' else message,
+                             'fix': '' if state == 'ready' else ('Set PATENT_GENERATION_URL and PATENT_GENERATION_MODEL in .env.local.' if not configured else tunnel_fix)})
+        embedding = embedding_state()
+        services.append({'key': 'embedding', 'name': 'Embedding model (evidence filtering)', 'state': 'ready' if embedding == 'ready' else ('missing' if embedding.startswith('missing') else 'down'),
+                         'detail': f"{os.getenv('PATENT_EMBEDDING_MODEL')} via {os.getenv('PATENT_EMBEDDING_URL')}" if embedding == 'ready' else embedding,
+                         'fix': '' if embedding == 'ready' else ('Set PATENT_EMBEDDING_URL and PATENT_EMBEDDING_MODEL in .env.local.' if embedding.startswith('missing') else tunnel_fix)})
+        web = bool(os.getenv('OPENAI_API_KEY', '').strip())
+        services.append({'key': 'web_search', 'name': 'OpenAI web search (optional source)', 'state': 'ready' if web else 'missing',
+                         'detail': 'API key configured' if web else 'No OPENAI_API_KEY; untick OpenAI Web Search or add the key',
+                         'fix': '' if web else 'Add OPENAI_API_KEY to .env.local and restart the app.'})
+        extras = {'web_search': 'configured' if web else 'missing OPENAI_API_KEY', 'embedding': embedding, 'services': services}
+        if state == 'ready':
+            return {**extras, 'state': 'ready', 'model': model, 'message': message}
+        return {**extras, 'state': 'blocked', 'model': model, 'message': message,
+                'action': tunnel_fix + ' For a full check: bash scripts/doctor.sh.'}
 
     @app.get('/api/inventions/history')
     def private_history():
         result = history(private.root)
-        rows = {row['id']: row for row in result['runs']}
+        # A private report's query field holds only the approved outbound queries, never the invention.
+        rows = {row['id']: {**row, 'label': row.get('query', '')} for row in result['runs']}
         for row in TaskJournal(private.root).rows():
             job = get_job(row['id'])
             rows[row['id']] = {**rows.get(row['id'], {}), **status(job).model_dump(),
@@ -605,7 +629,8 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, o
                         "generation": saved["generation"], "searches": saved["searches"],
                         "retrieval": saved.get("retrieval", {}),
                         "features": (saved.get("private_context") or {}).get("features", []),
-                        "feature_coverage": (saved.get("private_context") or {}).get("feature_coverage", [])}
+                        "feature_coverage": (saved.get("private_context") or {}).get("feature_coverage", []),
+                        "support_check": {k: v for k, v in ((saved.get("private_context") or {}).get("support_check") or {}).items() if k in ("status", "counts", "message")}}
             return {"patent_candidates": job.report["patent_candidates"],
                     "candidate_passages": job.report["candidate_passages"]}
 

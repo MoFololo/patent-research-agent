@@ -80,7 +80,7 @@ class PublicTransport:
         return self.request(url)
 
     def request(self, url, *, data=None, headers=None):
-        allowed = (BASE + "/", "https://api.crossref.org/works?", "https://ops.epo.org/3.2/")
+        allowed = (BASE + "/", "https://api.crossref.org/works?", "https://ops.epo.org/3.2/", "https://api.openalex.org/works/")
         if not any(url.startswith(prefix) for prefix in allowed):
             raise SourceError("Unsupported source URL")
         with self._lock:

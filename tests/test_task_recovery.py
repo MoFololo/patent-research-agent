@@ -53,9 +53,9 @@ class RecoveryTests(unittest.TestCase):
     def app(self):
         return create_app(online_root=self.root / 'public', private_workflow=self.private)
 
-    def prepared(self, client):
+    def prepared(self, client, queries=('insulin pump',)):
         draft = client.post('/api/inventions', json={'invention':'PRIVATE_CANARY pump cooling sleeve'}).json()
-        review = client.post('/api/inventions/' + draft['id'] + '/review', json={'queries':['insulin pump'], 'sources':['europe_pmc','europe_pat'], 'retriever':'bm25'}).json()
+        review = client.post('/api/inventions/' + draft['id'] + '/review', json={'queries':list(queries), 'sources':['europe_pmc','europe_pat'], 'retriever':'bm25'}).json()
         return draft, {'request_id':str(uuid4()), 'review_id':review['id'], 'sha256':review['sha256'], 'approved':True}
 
     def wait_terminal(self, client, key):
@@ -102,7 +102,7 @@ class RecoveryTests(unittest.TestCase):
                 entered.set(); release.wait(4)
             return original_search(source(adapter.kind), 'insulin')
         with patch.object(EuropePMC,'search',fake_search), TestClient(self.app()) as client:
-            draft,payload = self.prepared(client)
+            draft,payload = self.prepared(client, ('insulin pump', 'insulin patch'))
             url='/api/inventions/'+draft['id']+'/run'
             client.post(url,json=payload)
             self.assertTrue(entered.wait(2))
@@ -113,7 +113,9 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(result['in_flight'],'external request')
             release.set()
             self.assertEqual(self.wait_terminal(client,payload['request_id'])['state'],'cancelled')
-            self.assertEqual(calls,['paper'])
+            # Channels run in parallel: each may have one request in flight, none starts a second query.
+            self.assertIn('paper', calls)
+            self.assertEqual(len(calls), len(set(calls)))
             self.assertEqual(self.private.generator.calls,0)
             self.assertEqual(client.get('/api/online/history').json()['runs'],[])
         with TestClient(self.app()) as client:
@@ -132,10 +134,12 @@ class RecoveryTests(unittest.TestCase):
             self.private.save(saved)
             return result
         with patch.object(EuropePMC,'search',fake_search), TestClient(self.app()) as client:
-            draft,payload=self.prepared(client); draft_id=draft['id']
+            draft,payload=self.prepared(client, ('insulin pump', 'insulin patch')); draft_id=draft['id']
             client.post('/api/inventions/'+draft_id+'/run',json=payload)
             self.assertEqual(self.wait_terminal(client,payload['request_id'])['state'],'failed')
-            self.assertEqual(calls,['paper'])
+            # Channels run in parallel: each may have one request in flight, none starts a second query.
+            self.assertIn('paper', calls)
+            self.assertEqual(len(calls), len(set(calls)))
             self.assertEqual(self.private.generator.calls,0)
 
     def test_model_failure_retry_no_egress_duplicate_id_and_versions(self):
@@ -165,7 +169,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(client.post(url,json={'request_id':str(uuid4()),'queries':['leak']}).status_code,422)
             self.assertEqual(client.get('/api/online/history').json()['runs'],[])
         self.assertEqual(original_path.read_bytes(),original_bytes)
-        self.assertEqual(calls,['paper','patent'])
+        self.assertEqual(sorted(calls),['paper','patent'])  # channels run in parallel
         self.assertEqual((self.private.root/'tasks'/f'{retry_id}.json').stat().st_mode & 0o777,0o600)
 
     def test_restart_marks_active_interrupted_preserves_checkpoint(self):

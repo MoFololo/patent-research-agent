@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { LocalInvention } from "./LocalInvention";
 import { ReportViewer } from "./ReportViewer";
 
 type Document = { document_id: string; title: string; kind: string; source: string; source_id: string; source_url: string; content_scope: string; notes: string[]; text: string; creators: string; date: string; content_hash: string; origin?: string; fetched_at?: string };
@@ -52,7 +51,7 @@ export function OnlineResearch() {
   const busy = submit.isPending || (!!run && !terminal(status.data?.state) && !status.error);
   return <section className="online-research panel">
     <h1>Public online research</h1>
-    <LocalInvention />
+    <p className="notice">For public or fictional questions only. To search for your own unpublished invention, use <strong>Invention search</strong>, which keeps the description private and asks you to approve every outbound query.</p>
     <p>Online mode sends the reviewed queries below to selected services: Europe PMC (biomedical papers and patent abstracts), Crossref (cross-disciplinary paper metadata), and EPO OPS (broader patents; credentials required). No filters are silently relaxed. Local library mode reuses saved materials without external search.</p>
     <details><summary>Saved research history</summary><button onClick={() => void saved.refetch()}>Refresh history</button>
       {saved.error && <p role="alert">History unavailable. Retry refresh.</p>}

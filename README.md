@@ -1,107 +1,116 @@
 # Patent Research Agent
 
-Enter an invention idea, approve the search queries once, and get the original documents
-and a cited comparison report. Start with the
-[illustrated tutorial](#tutorial-from-an-idea-to-a-cited-report). Enter private invention
-text only in the local invention flow; the other forms are for public or fictional text.
+Describe an invention, approve the search queries once, and get the original documents
+and a cited comparison report. Your invention text goes only to your own model server;
+the web and the databases receive only the short queries you approve.
+
+## Quick start (macOS / Linux)
+
+You need Python 3.11+ on this computer and SSH access to a GPU server with an NVIDIA
+GPU (about 17 GB of weights, two models). Node.js is optional: the built UI is included.
+
+```bash
+git clone <repository-url> patent-research-agent && cd patent-research-agent
+bash scripts/setup.sh          # Python environment, UI, and a private .env.local
+```
+
+Open `.env.local` and fill in the lines marked REQUIRED: the server login
+(`PATENT_GPU_SSH`), and `PATENT_PRIVATE_ENABLED=1` / `PATENT_GENERATION_TRUSTED=1` once you
+approve this computer and the server for private text. Add `OPENAI_API_KEY` for web search
+(optional; the databases work without it). Then:
+
+```bash
+bash scripts/gpu.sh connect    # type the server password; it is never stored
+bash scripts/gpu.sh install    # first time only: vLLM environment on the server
+bash scripts/gpu.sh download   # first time only: model weights on the server
+bash scripts/gpu.sh start      # starts both models on the freest GPU
+bash scripts/start.sh          # the app, at http://127.0.0.1:8000
+```
+
+`bash scripts/doctor.sh` checks everything and prints the command that fixes each problem.
+`bash scripts/gpu.sh status` shows the tunnel, the GPUs and both models. Moving to another
+computer or server is the same five steps: see [setup and migration](docs/setup_and_migration.md).
 
 ## Tutorial: from an idea to a cited report
 
 ```mermaid
 flowchart LR
-  A[Your idea] --> B[Local model<br/>proposes queries] --> C[You approve<br/>what is sent] --> D[Web and database<br/>search]
-  D --> E[Originals<br/>downloaded] --> F[Evidence<br/>selected] --> G[Cited report] --> H[Check the<br/>original page]
-  H -. refine the queries .-> B
+  A[Your idea] --> B[Local model<br/>lists features<br/>and queries] --> C[You approve<br/>what is sent] --> D[Web and databases<br/>searched in parallel]
+  D --> E[Originals<br/>downloaded] --> F[Evidence<br/>selected] --> G[Cited report<br/>+ support check] --> H[Check the<br/>original page]
+  H -. new queries .-> B
 ```
 
-The screenshots follow one real run with a fictional bicycle tail-light idea. Red
-numbers show where to click or look.
+The screenshots follow one real run with a fictional idea: a cooling sleeve for an insulin pump.
 
-### 0. Start the app
+### 1. Describe the invention
 
-Do the [first-time setup](#start-the-app-and-open-the-ui-macos--linux) once, put your
-settings in `.env.local` and open the SSH tunnel ([configuration](docs/dual_search.md#configure)).
-Then run this from the repository root and open <http://127.0.0.1:8000>:
+**Invention search** is the first page. The right-hand panel says whether the models and
+web search are ready, and how to fix anything that is not. Type the idea and choose
+**Prepare with local model**.
 
-```bash
-bash scripts/start_local_prototype.sh
-```
+![The invention search page with the readiness panel](docs/tutorial/01-describe.jpg)
 
-### 1. Open Online research
+### 2. Check the features and queries
 
-![The Online research tab in the top bar](docs/tutorial/01-open.png)
+The local model lists the technical features and proposes short English queries, one per
+line. Edit them and choose the sources, then **Review exact disclosure plan**.
 
-### 2. Enter the idea
+![Features, editable queries and the sources](docs/tutorial/02-queries.jpg)
 
-Expand **Local invention → approved search → comparison report**. Type the idea (1) and
-choose **Prepare with local model** (2). The full text goes only to your own model server.
+### 3. Approve once
 
-![The idea field and the Prepare with local model button](docs/tutorial/02-idea.png)
+The plan lists exactly what each service receives. Tick the approval and choose
+**Approve and run**. Nothing is searched before this.
 
-### 3. Edit the search queries
+![The plan and the approval checkbox](docs/tutorial/03-approve.jpg)
 
-The model lists the technical features and proposes English queries. Edit them (1), choose
-the sources (2), then **Review exact disclosure plan** (3). Short queries work best.
+### 4. Wait for the report
 
-![The query field, source checkboxes and review button](docs/tutorial/03-queries.png)
+All sources are searched at the same time and up to four documents download at once. The
+stage list shows progress; you can cancel at any time. A run takes about three minutes.
+When it finishes, the page says how many statements the support check found supported.
 
-### 4. Approve once
+![A finished run with its stages and the support check summary](docs/tutorial/04-finished.jpg)
 
-The plan shows exactly what is sent and to whom (1). Tick the approval (2) and choose
-**Approve and run** (3). Nothing is searched before this.
+### 5. See what each source returned
 
-![The disclosure plan, approval checkbox and run button](docs/tutorial/04-approve.png)
+The table lists each source and query, and below it every document found. Where the PDF
+could be saved, **Download original** gives you the file. If a publisher refuses the
+download, the app tries Google Patents (for patents) and the open-access copy listed by
+OpenAlex (for papers).
 
-### 5. Wait for the task
+![Results per source and query](docs/tutorial/05-channels.jpg)
 
-The current stage is shown (1), and you can cancel (2). A run takes a few minutes.
+### 6. Read the report
 
-![The running stage and the Cancel task button](docs/tutorial/05-running.png)
+**View and download private report** opens it; save it as Markdown or JSON. Every
+statement cites a passage such as **E4**, followed by the support check: a second model
+reading that says whether the quote supports, partly supports or does not support it.
+Read the quotes marked "not supported" first.
 
-### 6. Get the original files
+![Findings with citations and support-check notes](docs/tutorial/06-report.jpg)
 
-Each source reports its results for each query (1). Below are the merged materials; where a
-PDF could be saved, download it with **Download original** (2).
+### 7. Check the original page
 
-![Results per source and the original file download link](docs/tutorial/06-materials.png)
+Each passage links to the original source and to the saved PDF at the cited page. The app
+proves that each quote is in the saved text; whether it means what the statement says is
+for you to judge. **Earlier runs** on the right reopens any past run.
 
-### 7. Open and download the report
-
-Choose **View and download private report**, then save it as Markdown or JSON (1).
-
-![The Markdown and JSON download buttons](docs/tutorial/07-download.png)
-
-### 8. Read the findings for each feature
-
-Each feature shows what is similar, what differs and what has no evidence yet. Select a
-citation such as **E8** (1) to jump to its passage.
-
-![A feature comparison with its E8 citation](docs/tutorial/08-report.png)
-
-### 9. Check the original page
-
-The passage links to the saved PDF at the cited page (1). The app checks that quotes match
-the saved text; judging what they mean is up to you. To go further, return to step 3 with better queries.
-
-![Evidence E8 with its link to page 6 of the saved PDF](docs/tutorial/09-evidence.png)
-
-### 10. Come back later
-
-**Private research history** reopens any earlier run with its files and report (1).
-
-![A saved run in Private research history](docs/tutorial/10-history.png)
+![Evidence passages with links to the saved PDF page](docs/tutorial/07-evidence.jpg)
 
 ### If something goes wrong
 
-The launcher reuses a healthy app and reports missing dependencies or an unreachable model.
-Stop the app with Ctrl+C, and do not start a second worker on port 8000. **Regenerate from
-saved evidence (no search)** rebuilds a report without searching again. The model cache on
-the GPU server is in `/dev/shm`, so a server reboot requires restoring it.
+- Run `bash scripts/doctor.sh`. Every problem line ends with the command that fixes it.
+- **Models unreachable:** `bash scripts/gpu.sh status`, then `connect` (tunnel closed) or
+  `start` (model stopped). After a server reboot, also `download` if the weights were in `/dev/shm`.
+- **Port 8000 in use:** set `PATENT_APP_PORT` in `.env.local`. `scripts/start.sh` reuses an
+  app that is already running; stop it with Ctrl+C to load new settings.
+- **Report wrong but sources fine:** **Regenerate from saved evidence (no search)**.
 
-More detail: [search behaviour and limits](docs/dual_search.md),
-[tunnel and model recovery](docs/local_prototype.md),
-[task recovery](docs/prototype_reliability.md),
-[earlier validation](docs/local_prototype_validation.md).
+More detail: [setup and migration](docs/setup_and_migration.md),
+[search behaviour and limits](docs/dual_search.md),
+[models and tunnel](docs/local_prototype.md),
+[task recovery](docs/prototype_reliability.md).
 
 ## About the project
 
@@ -112,7 +121,7 @@ not prior-art, validity, infringement or patentability determinations.
 
 **Offline workflow default: BM25 + `--verification-mode off`.** No verifier is
 constructed or called in that mode. Confidential inventions must not be entered
-in the offline/public forms; use only the dedicated local invention workflow.
+in the offline/public forms; use only the **Invention search** page.
 The optional lexical verifier is an experimental diagnostic and rejected every
 positive pair in the frozen PatentMatch experiment.
 
@@ -123,43 +132,13 @@ reviewable without relying on ignored local artifacts. The battery report retain
 its rank-4 marine-maintenance false positive (only `management` matches), recorded
 in the example manifest and final report; candidate counts are not accuracy claims.
 
-## Start the app and open the UI (macOS / Linux)
+## Other pages of the app
 
-Prerequisites: **Python 3.11+, Node.js 22.12+, and pnpm**. Start each command block
-from the repository root (the folder containing this README). Installing
-dependencies requires internet access or a populated package cache.
-
-**1. First-time setup: install dependencies and build the UI.**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e '.[web]'
-cd frontend
-pnpm install --frozen-lockfile
-pnpm build
-cd ..
-```
-
-**2. Start the app: run these commands each time.**
-
-```bash
-source .venv/bin/activate
-python -m uvicorn patent_agent.web:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-**3. Open the UI: keep the terminal running and visit [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.**
-One server provides both the UI and backend. Enter a public or fictional query,
-confirm the public-content acknowledgement, and submit to view patent candidates,
-source excerpts, and downloadable reports.
-
-- **Stop:** press `Ctrl+C` in the server terminal. Repeat steps 2–3 to start again.
-- **Page unavailable:** check that the server is running. For a 404, run
-  `pnpm build` inside `frontend`, then restart the server from the repository root.
-  Also rebuild and restart after frontend code changes.
-- **Save results:** online and library runs persist and reopen from Saved research history.
-  Offline-tab runs remain temporary. BM25 requires no model service; online search needs network access.
-
+**Public online search** searches public or fictional text only. **Offline corpus**
+ranks a local public corpus with BM25 and needs no model or network. Both are reachable
+from the top bar after `bash scripts/start.sh`. To rebuild the UI after changing
+`frontend/src` (needs Node.js 22.12+ and pnpm): `pnpm --dir frontend install --frozen-lockfile && pnpm --dir frontend build`.
+The doctor warns when the built UI is older than its sources.
 See the [web workbench guide](docs/web_workbench.md) for details, or use the CLI below.
 
 ## Install and run the offline MVP
@@ -246,7 +225,7 @@ deletion occurs. Lexical verification is also optional and experimental.
 
 ### Delivery validation
 
-Current offline regression: **86 tests passed**, including 13 reliability tests.
+Current regression: **145 Python tests and 21 UI tests pass** (`python -m unittest discover -s tests`, `pnpm --dir frontend test`), including the reliability tests.
 Independent subprocesses with `PYTHONHASHSEED=1` and `98765` produce byte-identical
 JSON and Markdown for all three cases. BM25 deduplicates query tokens in their
 original order; score ties retain original document order. This guarantee covers
@@ -340,38 +319,13 @@ conda activate patent-agent-client
 The embedding HTTP client has no third-party Python runtime dependencies. The
 retrieval layer uses NumPy for vector operations.
 
-## GPU Embedding Service
+## GPU model services and SSH tunnel
 
-On the authorized GPU server:
-
-```bash
-conda activate patent-agent
-CUDA_VISIBLE_DEVICES=<approved-gpu-index> \
-  vllm serve Qwen/Qwen3-Embedding-4B \
-  --runner pooling \
-  --host 127.0.0.1 \
-  --port 8001 \
-  --max-model-len 4096 \
-  --gpu-memory-utilization 0.5
-```
-
-GPU selection and use must follow the lab's current authorization and resource
-allocation rules.
-
-## SSH Tunnel
-
-On the MacBook:
-
-```bash
-ssh -N \
-  -o ExitOnForwardFailure=yes \
-  -o ServerAliveInterval=30 \
-  -o ServerAliveCountMax=3 \
-  -L 8002:127.0.0.1:8001 \
-  <ssh-user>@<gpu-host>
-```
-
-The host address may require the campus network or VPN and may change.
+`bash scripts/gpu.sh` manages both: `connect` opens one SSH connection that forwards local
+port 8003 (generation) and 8002 (embedding) to the server, and `start` / `stop` / `status`
+/ `logs` run vLLM on the server, bound to 127.0.0.1 only. It picks the GPU with the most
+free memory unless `PATENT_GPU` is set. GPU use must follow the lab's current authorization
+rules. Manual commands and every setting are in [setup and migration](docs/setup_and_migration.md).
 
 ## Verification
 
@@ -563,7 +517,7 @@ python scripts/evaluate_two_stage.py --retriever bm25 \
 python -m unittest discover -s tests -v
 ```
 
-**86 tests passed (current delivery regression).** Historical results: On 12 pilot queries, the primary instructed embedding
+**145 Python tests pass (current regression).** Historical results: On 12 pilot queries, the primary instructed embedding
 baseline (reused frozen patent rankings) scores Recall@5 **0.8150**, nDCG@5
 **0.8927**, MRR **1.0000**. The new offline BM25 patent run scores **0.6463 /
 0.6715 / 0.7986**. Original benchmark metrics/labels are untouched.

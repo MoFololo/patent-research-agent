@@ -1,3 +1,3 @@
 node_modules/
-dist/
+# dist/ is committed so the app runs without Node.js; rebuild with pnpm build.
 *.tsbuildinfo

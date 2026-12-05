@@ -7,40 +7,21 @@ local model write the report.
 
 ## Configure
 
-Put these in `.env.local` (git-ignored, loaded by `scripts/start_local_prototype.sh`):
-
-```bash
-OPENAI_API_KEY=...
-# OPENAI_SEARCH_MODEL=gpt-6.2-astra   # optional; this is the default
-PATENT_GENERATION_URL=http://127.0.0.1:8003/v1
-PATENT_GENERATION_MODEL=Qwen/Qwen3-4B-Instruct-2507
-PATENT_EMBEDDING_URL=http://127.0.0.1:8002/v1
-PATENT_EMBEDDING_MODEL=Qwen/Qwen3-Embedding-4B
-PATENT_PRIVATE_ENABLED=1
-PATENT_GENERATION_TRUSTED=1
-```
-
-On the GPU server the generation service listens on 8003 and the embedding service on
-8001 (launch commands: [local_prototype.md](local_prototype.md) and the README). From the Mac:
-
-```bash
-ssh -N -L 127.0.0.1:8003:127.0.0.1:8003 -L 127.0.0.1:8002:127.0.0.1:8001 <ssh-user>@<gpu-host>
-```
-
-Update an existing environment with `.venv/bin/python -m pip install -e '.[web]'` (adds
-`pypdf`), rebuild the UI with `pnpm --dir frontend build`, then run
-`bash scripts/start_local_prototype.sh` and open <http://127.0.0.1:8000>.
+Follow [setup and migration](setup_and_migration.md): `bash scripts/setup.sh`, fill in
+`.env.local` (`OPENAI_API_KEY` enables the web source), `bash scripts/gpu.sh connect` and
+`start`, then `bash scripts/start.sh` and open <http://127.0.0.1:8000>.
+`bash scripts/doctor.sh` checks every requirement.
 
 ## Use
 
-1. **Online research** → **Local invention → approved search → comparison report**.
-2. Enter the idea, choose **Prepare with local model**, and edit the English queries.
-   Short queries work best: Europe PMC requires every word to match.
-3. **Review exact disclosure plan**, tick the approval, **Approve and run**. This takes
-   roughly three to seven minutes.
-4. The result page lists each source's query, hits and errors, then the original materials
-   with their scope and, when a PDF was saved, **Download original**. **View and download private
-   report** links each conclusion to its passage, and the passage to the PDF page or source.
+1. **Invention search** (the first page). Enter the idea and choose **Prepare with local model**.
+2. Edit the English queries, one per line. Short queries work best: Europe PMC requires
+   every word to match. Choose the sources.
+3. **Review exact disclosure plan**, tick the approval, **Approve and run**. This takes about
+   three minutes.
+4. The page lists each source's query, hits and errors, then the materials with their
+   scope and, when a PDF was saved, **Download original**. **View and download private
+   report** links each statement to its passage, and the passage to the PDF page or source.
 
 ## Behaviour to know
 
@@ -48,16 +29,40 @@ Update an existing environment with `.venv/bin/python -m pip install -e '.[web]'
   rephrase them. Its written answer is discarded; only links and titles are used.
 - Features and passages go to the embedding service, so it must be as trusted as the
   generation service. Both URLs must be loopback.
-- Downloads: HTTPS only, every redirect hop must resolve to a public address, PDF or HTML
-  only, 30 MB and 60 seconds per file. A site that refuses automated access is recorded as
-  a failure and is not worked around. Europe PMC and some publishers return HTTP 403.
+- Search is parallel: each source runs in its own thread and sends its queries in turn, so
+  the sources never wait for each other. The Europe PMC and Crossref adapters share one
+  polite limit of one request per second per process. Results are stored in plan order,
+  so a report does not depend on which source answered first.
+- Downloads run four at a time. HTTPS only, every redirect hop must resolve to a public
+  address, PDF or HTML only, 30 MB and 60 seconds per file.
+- When a download is refused (Europe PMC and some publishers return HTTP 403), the app
+  tries two public, approved alternatives and lists them in the plan: Google Patents for
+  patent numbers (also the full form, such as a missing kind code or a 10-digit US number),
+  and, for papers with a DOI, the open-access PDF listed by OpenAlex (it receives the DOI
+  only). No login, cookie or block is worked around; a refusal on every route is recorded.
 - Originals are stored once by SHA-256 in `artifacts/private/files` and are served only
   through tasks that recorded them.
 - If embedding is unavailable the page says filtering failed and files stay available;
   **Regenerate from saved evidence** retries filtering and the report without searching.
-- Quotes are checked against saved text. Their meaning, and the model's comparisons, are not.
+- Quotes are checked against saved text by code. In addition, a **support check** asks the
+  local model, in a second call with a strict JSON schema, whether each quote supports the
+  statement that cites it (supported, partly supported, not supported, with a reason). The
+  report marks each citation and the summary gives the counts. This is itself a model
+  judgment; it helps you decide what to read first and proves nothing. If the check
+  fails, the report says so and is otherwise unchanged.
 
-## Validation, December 4, 2026
+## Validation after the usability round, December 4, 2026
+
+Real services, fictional insulin-pump cooling sleeve, run `13b962b2-6f55-48cd-bd91-cce727557d04`
+from the new UI: 9 of 9 searches answered (OpenAI web search, Europe PMC patents, Crossref,
+three queries each, in parallel), 35 records, 10 PDFs saved of which 2 through the OpenAlex
+fallback, 8 passages selected by Qwen3-Embedding-4B, report by Qwen3-4B, finished in
+2 min 57 s. Support check: 4 supported, 5 partly supported, 6 not supported. The Google
+Patents spellings were checked live afterwards (`US20110015142A1`, `WO2011061642`,
+`KR101128148B1`); a run using them end to end has not been repeated. EPO OPS and Claude
+web search were not tested (no credentials).
+
+## Validation, December 4, 2026 (before the usability round)
 
 Real services, fictional bicycle tail-light idea, run `6df22ebe-0992-42af-938b-eb6389363794`:
 OpenAI web search, Europe PMC patents, Crossref and Europe PMC papers all answered; 43
@@ -65,6 +70,8 @@ merged records, 12 downloaded PDFs byte-identical to the stored files, publicati
 two channels merged, 8 passages selected by Qwen3-Embedding-4B, report generated by
 Qwen3-4B. An earlier run had two real Europe PMC timeouts and still finished.
 
-Synthetic data only (`tests/test_dual_search.py`): capture of every outbound request for the
+Synthetic data only (`tests/test_dual_search.py`, `test_parallel_channels.py`,
+`test_fallbacks_and_support.py`): parallel channels and ordering, cancellation during
+parallel work, Google Patents and OpenAlex fallbacks, the support check and its failure, capture of every outbound request for the
 private text, OpenAI outage, model outage, embedding outage and recovery, redirects to
 private addresses, wrong file types and oversized files.

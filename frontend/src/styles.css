@@ -887,11 +887,77 @@ summary {
   }
 }
 
-.online-research { padding: 1.5rem; max-width: 1000px; margin: 1.5rem auto; overflow-wrap: anywhere; }
-.online-research form { display: grid; gap: 1rem; margin: 1.5rem 0; }
-.online-research textarea { min-height: 110px; padding: .75rem; border: 1px solid #aaa; width: 100%; }
-.online-research button { border: 1px solid #aaa; border-radius: 5px; padding: .5rem .8rem; }
-.online-research button:disabled { opacity: .5; }
-.online-document { border-top: 1px solid #ccc; margin-top: 1.5rem; padding-top: 1rem; }
+/* Invention search: numbered steps with readiness and history beside them. */
+.invention-page { max-width: 1180px; margin: 8px auto; overflow-wrap: anywhere; }
+.invention-intro { margin-bottom: 20px; max-width: 820px; }
+.invention-intro p { color: var(--muted); margin-top: 6px; }
+.invention-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.invention-side { display: flex; flex-direction: column; gap: 20px; position: sticky; top: 16px; }
+.steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 18px; }
+.step { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; }
+.step h2 { display: flex; align-items: center; gap: 10px; }
+.step-no { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--red); color: white; font-size: 14px; }
+.step label:not(.checkbox):not(.sources label) { font-size: 13px; font-weight: 600; }
+.step h3 { margin-top: 4px; }
+.step ul, .step ol.features { margin: 0; padding-left: 20px; line-height: 1.6; list-style: disc; }
+.step ol.features { list-style: decimal; }
+.plan dd ul { list-style: none; padding-left: 0; }
+.step .form-bottom { margin-top: 0; }
+.step .checkbox { margin-top: 0; font-size: 13px; color: inherit; }
+.invention-page button, .online-research button { align-self: flex-start; border: 1px solid var(--red); background: var(--red); color: white; border-radius: 3px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
+.invention-page button.secondary, .online-research button.secondary, .online-research details button, .online-research form + * button { background: white; color: #202024; border-color: #bcbcc0; font-weight: 400; }
+.invention-page button.link { border: 0; background: none; color: #202024; padding: 2px 0; font-weight: 400; text-align: left; }
+.invention-page button.link:hover:not(:disabled) { text-decoration: underline; }
+.run-label { display: block; font-weight: 600; }
+.invention-page button.link.current { color: var(--red); font-weight: 600; }
+.invention-page button:disabled, .online-research button:disabled { opacity: .45; cursor: not-allowed; }
+.sources { border: 1px solid var(--border); border-radius: 3px; padding: 10px 14px; display: grid; gap: 8px; }
+.sources legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+.sources > div { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: baseline; }
+.sources label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.plan dl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 16px; margin: 0; }
+.plan dt { font-weight: 600; font-size: 13px; }
+.plan dd { margin: 0; font-size: 13px; }
+.plan dd ul { padding-left: 16px; }
+.plan code { background: #f3f3f4; padding: 1px 5px; border-radius: 2px; }
+.plan details { margin-top: 10px; }
+.plan pre, .online-research pre { white-space: pre-wrap; font-size: 12px; background: #f6f6f7; padding: 10px; max-height: 320px; overflow: auto; }
+.stages { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.stages .done { color: #1f7a3a; }
+.stages .now { font-weight: 600; }
+.stages .todo { color: var(--muted); }
+.result-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.channels { border-collapse: collapse; width: 100%; font-size: 13px; }
+.channels caption { text-align: left; font-weight: 600; margin-bottom: 6px; }
+.channels th, .channels td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.channels tr.bad td { color: #a10c26; }
+.material { border-top: 1px solid var(--border); padding: 10px 0; display: grid; gap: 2px; }
+.step blockquote, .online-document blockquote { border-left: 3px solid #bbb; padding-left: 12px; margin: 10px 0; }
+.readiness, .history { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.readiness ul, .history ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 13px; }
+.readiness li { display: flex; gap: 8px; }
+.readiness li > span { font-weight: 700; width: 14px; }
+.readiness li div { display: grid; gap: 2px; }
+.readiness small { color: var(--muted); font-size: 12px; }
+.readiness small.fix { color: #202024; }
+.readiness li.ok > span, p.ok { color: #1f7a3a; }
+.readiness li.bad > span { color: #a10c26; }
+.readiness li.warn > span, p.warn { color: #9a5b00; }
+.notice { background: #fff6e5; border: 1px solid #f0d9a8; padding: 10px 12px; border-radius: 3px; font-size: 13px; }
+@media (max-width: 900px) { .invention-grid { grid-template-columns: 1fr; } .invention-side { position: static; } .sources > div, .plan dl { grid-template-columns: 1fr; } }
+
+/* Public online search form. */
+.online-research { padding: 24px; max-width: 1000px; margin: 8px auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 12px; }
+.online-research > p { color: var(--muted); font-size: 13px; }
+.online-research form { display: grid; gap: 12px; margin: 8px 0; }
+.online-research form > label:not(.checkbox) { margin-bottom: 0; }
+.online-research fieldset { border: 1px solid var(--border); border-radius: 3px; padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; font-size: 13px; }
+.online-research fieldset > label { display: flex; flex-direction: column; gap: 4px; }
+.online-research fieldset > label:has(input[type="checkbox"]) { flex-direction: row; align-items: flex-start; gap: 8px; }
+.online-research fieldset > label:has(textarea), .online-research fieldset > p { grid-column: 1 / -1; }
+.online-research fieldset > p { color: var(--muted); font-size: 12px; }
+.online-research input[type="number"], .online-research input[type="date"], .online-research select { border: 1px solid #bcbcc0; border-radius: 2px; padding: 5px 6px; font-size: 13px; background: white; }
+.online-research form > label:has(input[type="checkbox"]) { display: flex; gap: 8px; font-size: 13px; }
+.online-research textarea { min-height: 90px; }
+.online-document { border-top: 1px solid var(--border); margin-top: 1.5rem; padding-top: 1rem; display: grid; gap: 4px; }
 .online-document pre { white-space: pre-wrap; max-height: 400px; overflow: auto; font: inherit; }
-.online-document blockquote { border-left: 3px solid #999; padding-left: 1rem; margin: 1rem 0; }

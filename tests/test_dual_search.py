@@ -152,7 +152,11 @@ class DualSearchTests(unittest.TestCase):
     def test_one_approval_runs_both_routes_merges_and_delivers_original(self):
         with self.app() as client:
             key, report = self.run_task(client)
-            self.assertEqual(len(self.calls), 3)  # OpenAI, Europe PMC patents, Crossref
+            # OpenAI, Europe PMC patents, Crossref, then one approved OpenAlex lookup of the paper's DOI
+            # after its publisher refused the download.
+            self.assertEqual(len(self.calls), 4)
+            self.assertEqual(self.calls[-1][0], 'https://api.openalex.org/works/doi:10.1234/abc?select=locations,best_oa_location')
+            self.assertIn('fallback_lookups', client.get(f'/api/research/{key}/report').json()['private_context']['approval']['envelope'])
             for _, sent in self.calls:
                 self.assertNotIn('CANARY_5512', sent)
                 self.assertNotIn('急刹', sent)
