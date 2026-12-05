@@ -74,16 +74,16 @@ Choose **View and download private report**, then save it as Markdown or JSON (1
 ### 8. Read the findings for each feature
 
 Each feature shows what is similar, what differs and what has no evidence yet. Select a
-citation such as **E1** (1) to jump to its passage.
+citation such as **E8** (1) to jump to its passage.
 
-![A feature comparison with its E1 citation](docs/tutorial/08-report.png)
+![A feature comparison with its E8 citation](docs/tutorial/08-report.png)
 
 ### 9. Check the original page
 
 The passage links to the saved PDF at the cited page (1). The app checks that quotes match
 the saved text; judging what they mean is up to you. To go further, return to step 3 with better queries.
 
-![Evidence E1 with its link to page 6 of the saved PDF](docs/tutorial/09-evidence.png)
+![Evidence E8 with its link to page 6 of the saved PDF](docs/tutorial/09-evidence.png)
 
 ### 10. Come back later
 
