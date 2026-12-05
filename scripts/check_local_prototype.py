@@ -111,7 +111,7 @@ def main():
     print('Private invention flow:')
     flags = [n for n in ('PATENT_PRIVATE_ENABLED', 'PATENT_GENERATION_TRUSTED') if os.getenv(n) != '1']
     report.line('FAIL' if flags else 'OK', 'Private mode', 'not approved: ' + ', '.join(flags) if flags else 'approved',
-                'after approving this computer and the model server for private text, add ' + ' and '.join(f + '=1' for f in flags) + ' to .env.local' if flags else '')
+                'after approving this computer and the model server for private text, set ' + ' and '.join(f + '=1' for f in flags) + ' in .env.local' if flags else '')
     tunnel = 'bash scripts/gpu.sh status   (then: bash scripts/gpu.sh connect / start)'
     try:
         client = GenerationClient.configured()
